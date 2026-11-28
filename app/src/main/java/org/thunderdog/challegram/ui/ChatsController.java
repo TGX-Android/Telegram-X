@@ -2729,6 +2729,9 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         chat.performDestroy();
       }
     }
+    if (chatsView != null) {
+      chatsView.setAdapter(null);
+    }
     Settings.instance().removeChatListModeListener(this);
     tdlib.settings().removeUserPreferenceChangeListener(this);
     tdlib.listeners().unsubscribeFromGlobalUpdates(this);
