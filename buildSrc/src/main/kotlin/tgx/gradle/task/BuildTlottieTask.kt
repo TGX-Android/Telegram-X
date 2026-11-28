@@ -38,7 +38,6 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
   @get:Input
   abstract val branchProtection: Property<Boolean>
 
-  // Profile of drawing for optimizations guided by it, see GenerateTlottieProfileTask
   @get:InputFile
   @get:Optional
   @get:PathSensitive(PathSensitivity.NONE)
@@ -89,8 +88,6 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
     }
   }
 
-  private fun task(profile: File) = ":app:generateTlottieProfile[${profile.nameWithoutExtension}]"
-
   private fun isMadeForBuild(profile: File, input: File, cargo: TlottieCargo): Boolean {
     // A profile made for other code leaves changed functions without its optimizations, and in a
     // release it means that it wasn't made again after an update, so the build warns
@@ -104,8 +101,7 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
     if (madeCommit != commit || madeVersion != rustVersion.get()) {
       logger.warn(
         "Profile of tlottie for $name was made for tlottie $madeCommit and Rust $madeVersion, " +
-          "the build has tlottie $commit and Rust ${rustVersion.get()}: make it again by " +
-          task(profile)
+          "the build has tlottie $commit and Rust ${rustVersion.get()}: make it again"
       )
     }
     // Names of functions depend on the host where core and alloc are built, so on another host the
@@ -129,8 +125,7 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
     if (mismatches > 0 || missing > 0) {
       logger.warn(
         "Profile of tlottie for ${profile.nameWithoutExtension} doesn't match $mismatches " +
-          "functions and has no record of $missing, see ${logFile.absolutePath}: make it again " +
-          "by ${task(profile)}"
+          "functions and has no record of $missing, see ${logFile.absolutePath}: make it again"
       )
     }
   }

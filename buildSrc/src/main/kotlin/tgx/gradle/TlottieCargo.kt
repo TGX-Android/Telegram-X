@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * Cargo of the version of Rust of version.properties from rust.dir of local.properties, with the
- * options of builds of tlottie for one ABI, which builds of its profile of drawing share. Cargo
+ * options of builds of tlottie for one ABI, which its profiles of drawing are made with too. Cargo
  * gets only the variables that are set here: nothing comes from variables of Rust and Cargo of the
  * environment, see [inherits]
  */
@@ -14,7 +14,7 @@ class TlottieCargo(
   abi: String,
   branchProtection: Boolean
 ) {
-  val target = when (abi) {
+  private val target = when (abi) {
     "arm64-v8a" -> "aarch64-linux-android"
     "armeabi-v7a" -> "armv7-linux-androideabi"
     "x86_64" -> "x86_64-linux-android"
@@ -23,7 +23,7 @@ class TlottieCargo(
   }
 
   // rustup keeps each version in toolchains/<version>-<host> of its home
-  val toolchain: File = rustDir.resolve("toolchains").listFiles()
+  private val toolchain: File = rustDir.resolve("toolchains").listFiles()
     ?.firstOrNull { it.name.startsWith("$rustVersion-") }
     ?: fatal("Rust $rustVersion isn't installed in rust.dir=$rustDir, see scripts/setup-rust.sh")
 
