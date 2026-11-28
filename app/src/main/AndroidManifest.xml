@@ -128,7 +128,7 @@
     android:dataExtractionRules="@xml/data_extraction_rules"
     android:hardwareAccelerated="true"
     android:icon="@mipmap/app_launcher"
-    android:label="@string/AppName"
+    android:label="@string/LauncherName"
     android:largeHeap="true"
     android:roundIcon="@mipmap/app_launcher_round"
     android:supportsRtl="true"

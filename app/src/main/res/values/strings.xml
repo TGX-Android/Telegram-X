@@ -30,6 +30,8 @@
   <string name="network_LookupFailed">No routes found, connecting directly…</string>
   <string name="network_LookupFailedProxy">No routes found, using the previous proxy…</string>
 
+  <!-- Name under the icon on the home screen. The full name with "(Unofficial)" stays in the app, About screen, website and listings. -->
+  <string name="LauncherName" translatable="false">TradeLens Connect</string>
   <string name="AppNameAndVersion">TradeLens Connect %1$s</string>
   <string name="language_code">en</string>
   <string name="language_emoji">&#127482;&#127480;</string>
