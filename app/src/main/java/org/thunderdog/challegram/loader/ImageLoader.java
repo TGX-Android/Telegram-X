@@ -30,6 +30,7 @@ import org.thunderdog.challegram.tool.UI;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -394,23 +395,22 @@ public class ImageLoader {
       }
 
       if (!watchers.isEmpty()) {
-        Set<Map.Entry<String, ImageWatchers>> entrySet = watchers.entrySet();
-
-        for (Map.Entry<String, ImageWatchers> entry : entrySet) {
-          ImageWatchers record = entry.getValue();
-
-          ImageFile file = record.getFile();
-          if (accountId != TdlibAccount.NO_ID && file.accountId() != accountId) {
-            continue;
+        ArrayList<ImageWatchers> records = new ArrayList<>();
+        Iterator<ImageWatchers> iterator = watchers.values().iterator();
+        while (iterator.hasNext()) {
+          ImageWatchers record = iterator.next();
+          if (accountId == TdlibAccount.NO_ID || record.getFile().accountId() == accountId) {
+            iterator.remove();
+            records.add(record);
           }
+        }
 
+        for (ImageWatchers record : records) {
           record.getActor().cancel();
           for (WatcherReference reference : record.getWatchers()) {
             reference.imageLoaded(record.getFile(), false, null);
           }
         }
-
-        watchers.clear();
       }
     }
 
