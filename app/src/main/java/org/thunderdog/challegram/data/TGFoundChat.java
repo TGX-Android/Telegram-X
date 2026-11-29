@@ -24,6 +24,7 @@ import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.AvatarReceiver;
 import org.thunderdog.challegram.telegram.Tdlib;
+import org.thunderdog.challegram.telegram.TdlibAccount;
 import org.thunderdog.challegram.util.text.Highlight;
 
 import me.vkryl.core.BitwiseUtils;
@@ -61,6 +62,14 @@ public class TGFoundChat {
     this.userId = userId;
     this.flags |= FLAG_SELF;
     setTitleImpl(Lang.getString(R.string.Saved), null);
+  }
+
+  public TGFoundChat (TdlibAccount account) { // The user of the account may be not loaded
+    this.tdlib = account.tdlib();
+    this.chatId = 0;
+    this.chatList = null;
+    this.userId = tdlib.myUserId(true);
+    setTitleImpl(account.getName(), null);
   }
 
   public TGFoundChat (Tdlib tdlib, TdApi.MessageSender sender, boolean isGlobal) {
