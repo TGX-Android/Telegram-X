@@ -11500,11 +11500,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (ChatId.toBasicGroupId(getChatId()) == basicGroup.id) {
         if (migratedToSupergroup) {
           long newChatId = ChatId.fromSupergroupId(basicGroup.upgradedToSupergroupId);
-          tdlib.chat(newChatId, ignored -> tdlib.uiExecute(() -> {
-            if (manager != null) {
-              manager.destroy(this);
+          tdlib.chat(newChatId, newChat -> tdlib.uiExecute(() -> {
+            if (newChat != null) {
+              if (manager != null) {
+                manager.destroy(this);
+              }
+              setArguments(new Arguments(tdlib, openedFromChatList, newChat, null, null, null));
+            } else if (ChatId.toBasicGroupId(getChatId()) == basicGroup.id) {
+              updateBottomBar(true);
             }
-            setArguments(new Arguments(tdlib, openedFromChatList, tdlib.chatStrict(newChatId), null, null, null));
           }));
         } else {
           updateBottomBar(true);
