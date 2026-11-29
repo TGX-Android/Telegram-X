@@ -297,7 +297,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
 
   public void onNotificationChannelGroupReset (long accountUserId) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      if (tdlib.notifications().resetChannelCache(accountUserId)) {
+      if (context.resetChannelCache(accountUserId)) {
         rebuild();
       }
     }
@@ -367,7 +367,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
   @RequiresApi(Build.VERSION_CODES.O)
   public String findCommonChannelId (int category) throws TdlibNotificationChannelGroup.ChannelCreationFailureException {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      TdlibNotificationChannelGroup channelGroup = tdlib.notifications().getChannelCache();
+      TdlibNotificationChannelGroup channelGroup = context.getChannelCache();
       android.app.NotificationChannel channel = null;
       List<TdlibNotification> notifications = lastNotifications(category, true);
       if (notifications != null && !notifications.isEmpty()) {
@@ -544,11 +544,11 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
   }
 
   public boolean needPreview (@NonNull TdlibNotificationGroup group) {
-    return tdlib.notifications().isShowPreviewEnabled(group.getChatId(), group.isMention());
+    return context.isShowPreviewEnabled(group.getChatId(), group.isMention());
   }
 
   public boolean needContentPreview (@NonNull TdlibNotificationGroup group) {
-    return tdlib.notifications().needContentPreview(group.getChatId(), group.isMention());
+    return context.needContentPreview(group.getChatId(), group.isMention());
   }
 
   public boolean needContentPreview (@NonNull TdlibNotificationGroup group, @Nullable TdlibNotification notification) {
@@ -620,9 +620,8 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
   }
 
   private boolean canNotify (long chatId) {
-    final TdlibNotificationManager notifications = tdlib.notifications();
     return tdlib.chatNotificationsEnabled(chatId) || (tdlib.isMultiChat(chatId) && !(
-      notifications.areMentionsDisabled(chatId) && notifications.arePinnedMessagesDisabled(chatId)
+      context.areMentionsDisabled(chatId) && context.arePinnedMessagesDisabled(chatId)
     ));
   }
 
