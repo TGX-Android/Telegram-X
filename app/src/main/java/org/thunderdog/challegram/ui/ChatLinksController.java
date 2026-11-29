@@ -378,8 +378,7 @@ public class ChatLinksController extends RecyclerViewController<ChatLinksControl
   }
 
   private void onLinkRevoked (TdApi.ChatInviteLink link, final TdApi.ChatInviteLinks newInviteLink) {
-    if (newInviteLink.inviteLinks.length > 0) {
-      inviteLinks.remove(link);
+    if (newInviteLink.inviteLinks.length > 0 && inviteLinks.remove(link)) {
       inviteLinksRevoked.add(0, newInviteLink.inviteLinks[0]);
 
       if (link.isPrimary && newInviteLink.inviteLinks.length > 1) {
