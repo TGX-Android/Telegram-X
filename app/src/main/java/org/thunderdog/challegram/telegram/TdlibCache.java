@@ -210,10 +210,9 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
     this.tdlib = tdlib;
 
     this.meHandler = (user, error) -> {
+      loadingMyUser = false;
       if (error != null) {
         UI.showError(error);
-      } else {
-        loadingMyUser = false;
       }
     };
     this.dataHandler = object -> {
