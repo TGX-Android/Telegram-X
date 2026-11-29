@@ -336,7 +336,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
       long accountUserId = tdlib.myUserId(true);
       // Only channels made already: this makes none, e.g. when the data of an account that logs
       // out is dropped and its channels are deleted
-      TdlibNotificationChannelGroup channelGroup = tdlib.notifications().getExistingChannelCache();
+      TdlibNotificationChannelGroup channelGroup = context.getExistingChannelCache();
       if (accountUserId != 0 && channelGroup != null) {
         try {
           for (TdlibNotificationGroup group : this) {
