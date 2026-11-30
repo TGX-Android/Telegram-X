@@ -383,7 +383,17 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     }
   }
 
-  private final HashSet<Integer> manuallyCancelledFiles;
+  private final HashSet<String> manuallyCancelledFiles;
+
+  private static String toCancelledFileKey (TdApi.File file) {
+    return TD.appendFileKey(new StringBuilder(), file).toString();
+  }
+
+  private void forgetManualCancellation (TdApi.File file) {
+    if (!manuallyCancelledFiles.isEmpty()) {
+      manuallyCancelledFiles.remove(toCancelledFileKey(file));
+    }
+  }
 
   TdlibFilesManager (Tdlib tdlib) {
     this.tdlib = tdlib;
@@ -796,7 +806,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     synchronized (this) {
       long offset = 0;
       long limit = LIMIT_MAX;
-      manuallyCancelledFiles.remove(file.id);
+      forgetManualCancellation(file);
       if (!TD.isFileLoaded(file)) {
         downloadFileInternal(file.id, priority, offset, limit, handler);
       } else if (handler != null) {
@@ -814,12 +824,13 @@ public class TdlibFilesManager implements GlobalConnectionListener {
 
   // Cancellation
 
-  public boolean cancelDownloadOrUploadFile (int fileId, boolean weak, boolean byUserRequest) { // When user clicks on cancel button on photo
+  public boolean cancelDownloadOrUploadFile (TdApi.File file, boolean weak, boolean byUserRequest) {
     synchronized (this) {
+      final int fileId = file.id;
       int pendingOperation = pendingOperations.get(fileId);
       if (pendingOperation != OPERATION_NONE) {
         if (byUserRequest) {
-          manuallyCancelledFiles.add(fileId);
+          manuallyCancelledFiles.add(toCancelledFileKey(file));
         }
         cancelDownloadOrUploadFileInternal(fileId, pendingOperation, weak);
         tdlib.context().player().stopPlaybackIfPlaying(fileId);
@@ -918,7 +929,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     synchronized (this) {
       final int fileId = update.file.id;
       int pendingOperation = pendingOperations.get(fileId);
-      this.manuallyCancelledFiles.remove(fileId);
+      forgetManualCancellation(update.file);
       if (pendingOperation != OPERATION_NONE) {
         if (TD.isFileLoadedAndExists(update.file)) {
           removePendingOperation(fileId);
@@ -1407,7 +1418,8 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     if ((automaticDownloadTypes & fileType) == 0) {
       return false;
     }
-    return !manuallyCancelledFiles.contains(file.id);
+    return manuallyCancelledFiles.isEmpty() ||
+      !manuallyCancelledFiles.contains(toCancelledFileKey(file));
   }
 
   private static String getDownloadLimitString (int limit, String valueIfEmpty) {

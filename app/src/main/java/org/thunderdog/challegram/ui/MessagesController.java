@@ -5895,7 +5895,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       } else if (id == R.id.btn_pauseFile) {
         TdApi.File file = TD.getFile(selectedMessage);
         if (file != null && file.local.isDownloadingActive && !tdlib.context().player().isPlayingFileId(file.id)) {
-          tdlib.files().cancelDownloadOrUploadFile(file.id, false, true);
+          tdlib.files().cancelDownloadOrUploadFile(file, false, true);
         }
         return true;
       } else if (id == R.id.btn_viewStatistics) {

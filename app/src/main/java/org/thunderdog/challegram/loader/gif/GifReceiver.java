@@ -135,7 +135,7 @@ public class GifReceiver implements GifWatcher, Runnable, Receiver {
 
   @Override
   public View findTargetView (GifFile file) {
-    return this.file != null && this.file.getFileId() == file.getFileId() ? view : null;
+    return this.file != null && isCurrentFile(file) ? view : null;
   }
 
   // Getters/Setters
@@ -405,10 +405,15 @@ public class GifReceiver implements GifWatcher, Runnable, Receiver {
     });
   }
 
+  private boolean isCurrentFile (GifFile file) {
+    int fileId = this.file == null ? 0 : this.file.getFileId();
+    return file.getFileId() == fileId ||
+      (this.file != null && this.file.toString().equals(file.toString()));
+  }
+
   @UiThread
   public void onLoad (GifFile file, GifState gif) {
-    int fileId = this.file == null ? 0 : this.file.getFileId();
-    if (file.getFileId() == fileId) {
+    if (isCurrentFile(file)) {
       this.gif = gif;
       this.state = STATE_LOADED;
       layoutGif();
@@ -419,8 +424,7 @@ public class GifReceiver implements GifWatcher, Runnable, Receiver {
   @UiThread
   @Override
   public void gifFrameChanged (GifFile file, boolean isRestart) {
-    int fileId = this.file == null ? 0 : this.file.getFileId();
-    if (file.getFileId() == fileId) {
+    if (isCurrentFile(file)) {
       invalidate();
     }
   }
@@ -434,8 +438,7 @@ public class GifReceiver implements GifWatcher, Runnable, Receiver {
 
   @UiThread
   public void onProgress (GifFile file, float progress) {
-    int fileId = this.file == null ? 0 : this.file.getFileId();
-    if (file.getFileId() == fileId) {
+    if (isCurrentFile(file)) {
       float previousProgress = this.progress;
       this.progress = progress;
       startSweepAnimation(previousProgress);

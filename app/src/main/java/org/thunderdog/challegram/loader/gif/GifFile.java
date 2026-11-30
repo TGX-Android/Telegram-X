@@ -419,7 +419,7 @@ public class GifFile {
   protected final StringBuilder makeCommonKey (StringBuilder b) {
     b.append(tdlib != null ? tdlib.id() : TdlibAccount.NO_ID);
     b.append('_');
-    b.append(getFileId());
+    TD.appendFileKey(b, file);
     if (flags != 0) {
       b.append(',').append(flags);
     }

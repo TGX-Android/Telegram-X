@@ -2236,6 +2236,16 @@ public class TD {
     return file != null && file.local != null && file.local.isDownloadingCompleted;
   }
 
+  private static final String KEY_PREFIX_UNIQUE_FILE_ID = "u";
+
+  public static StringBuilder appendFileKey (StringBuilder b, @Nullable TdApi.File file) {
+    // An id of a file belongs to one instance of TDLib: the next one may give it to another file
+    if (file != null && file.remote != null && !StringUtils.isEmpty(file.remote.uniqueId)) {
+      return b.append(KEY_PREFIX_UNIQUE_FILE_ID).append(file.remote.uniqueId);
+    }
+    return b.append(Td.getId(file));
+  }
+
   public static boolean isFileLoaded (TdApi.DiceStickers stickers) {
     if (stickers != null) {
       switch (stickers.getConstructor()) {

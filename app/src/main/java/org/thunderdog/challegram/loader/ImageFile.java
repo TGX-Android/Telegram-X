@@ -399,7 +399,7 @@ public class ImageFile {
     b.append("account");
     b.append(accountId());
     b.append('_');
-    b.append(Td.getId(file));
+    TD.appendFileKey(b, file);
     b.append('_');
     b.append(size);
     if ((flags & FLAG_DECODE_SQUARE) != 0) {

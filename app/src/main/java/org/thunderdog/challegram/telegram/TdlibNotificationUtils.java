@@ -232,7 +232,8 @@ public class TdlibNotificationUtils {
     final int color = Theme.toColorInt(accentColor.getPrimaryComplexColor(), themeId);
     final int lettersColor = Theme.toColorInt(accentColor.getPrimaryContentComplexColor(), themeId);
     final String key = fileLoaded ?
-      "avatar_" + rawFile.remote.uniqueId + "_" + size + "_" + color :
+      TD.appendFileKey(new StringBuilder("avatar_"), rawFile).append('_').append(size)
+        .append('_').append(color).toString() :
       "letters_" + letters.text + "_" + letters.needFakeBold + "_" + size + "_" + color + "_" +
         lettersColor;
     Bitmap bitmap = cachedIcon(tdlib, chatId, key);
