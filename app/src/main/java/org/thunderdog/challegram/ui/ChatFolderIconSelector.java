@@ -144,6 +144,7 @@ public class ChatFolderIconSelector {
 
     LinearLayout content = new LinearLayout(context);
     content.setOrientation(LinearLayout.VERTICAL);
+    ViewSupport.setThemedBackground(content, ColorId.background); // @MadeByLLM("gpt-6", id = "folder-color-picker-surface")
     content.addView(recyclerView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     if (this.colorSelector != null) {
       content.addView(this.colorSelector, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(56f)));
@@ -170,7 +171,7 @@ public class ChatFolderIconSelector {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
       }
     };
-    popupLayout.init(true);
+    popupLayout.init(colorSelector == null); // @MadeByLLM("gpt-6", id = "folder-color-picker-surface")
     popupLayout.setShowListener(popup -> delegate.onShow());
     popupLayout.setDismissListener(popup -> delegate.onDismiss());
     popupLayout.setHideKeyboard();
