@@ -24,7 +24,7 @@ Assets: the session of each account (the files of TDLib in the app's private sto
 Most, roughly in order:
 
 1. Native code fed by content of others without a tap: `app/jni/gif.cpp`, `app/jni/image.c`, `app/jni/voice.c`, `app/jni/syntax.cpp`, the JNI of the androidx-media extensions, and the code of FFmpeg, libvpx, libwebp, opus, opusfile, ogg, FLAC, libyuv, LZ4, libprisma with Boost.Regex and tlottie (Rust with an `unsafe` C API) as the app configures and calls them.
-2. Calls: `app/jni/tgvoip/` with tgcalls and WebRTC as reached by the other party of a call.
+2. Calls: `app/jni/tgvoip/` with tgcalls and WebRTC as reached by the other party of a call, and opus there with DRED and deep PLC: the redundancy of the other party's packets parsed and decoded by neural networks whose weights the app ships (`opus_dnn_weights.bin`, made by `GenerateOpusDnnWeightsTask`).
 3. Java that parses or lays out content of others: entities and text layout, the guess of the language of code, Instant View, link previews, SVG patterns, theme files, language packs, vCards.
 4. The boundary with other apps: `MainActivity.handleIntent`, sharing into the app, files from pickers and keyboards, `FileProvider`, exported components, `PendingIntent`s.
 5. Links and web content: dispatch of internal links, confirmations of proxies, external links and login URLs, and the web views with their bridges.
