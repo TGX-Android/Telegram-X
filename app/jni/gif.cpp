@@ -631,6 +631,8 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
     return 0;
   }
 
+  // Streams that appear while probing would get no options, so no max_pixels
+  info->fmt_ctx->max_streams = (int) info->fmt_ctx->nb_streams;
   // Probing decodes first frames
   std::vector<AVDictionary *> streamOptions(info->fmt_ctx->nb_streams, nullptr);
   for (AVDictionary *&streamOption : streamOptions) {
