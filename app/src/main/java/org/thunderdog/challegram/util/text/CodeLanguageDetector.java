@@ -85,14 +85,14 @@ public final class CodeLanguageDetector {
   private static final Language JAVASCRIPT = new Language("javascript",
     // Swift
     new Feature("\\bguard\\s+let\\b|\\bif\\s+let\\b|\\bfunc\\s+\\w+\\s*\\(", -4),
-    new Feature("\\bfunction\\s*\\w*\\s*\\(", 2),
+    new Feature("\\bfunction\\s*+\\w*+\\s*+\\(", 2),
     new Feature("\\b(const|let)\\s+\\w+\\s*=", 2),
     new Feature("=>", 1),
     new Feature("\\bconsole\\.(log|error|warn|info)\\(", 3),
     new Feature("\\b(document|window)\\.\\w+", 2),
     new Feature(
       "\\brequire\\(['\"]|\\bmodule\\.exports\\b|^\\s*export\\s+default\\b|" +
-        "^\\s*import\\s+.+\\s+from\\s+['\"]",
+        "^\\s*import\\s++\\S(.*\\S)?\\s++from\\s+['\"]",
       3
     ),
     new Feature("[\\w)\\]]\\s*(===|!==)\\s*[\\w'\"(]", 2),
@@ -111,7 +111,7 @@ public final class CodeLanguageDetector {
   private static final Language[] LANGUAGES = {
     new Language("kotlin",
       new Feature("\\bfun\\s+(<[^>]+>\\s*)?[\\w.]+\\s*\\(", 4),
-      new Feature("\\b(val|var)\\s+\\w+\\s*(:\\s*[\\w<>?, ]+)?\\s*=", 2),
+      new Feature("\\b(val|var)\\s+\\w+\\s*+(:\\s*+[\\w<>?, ]++)?\\s*=", 2),
       new Feature(
         "\\bdata\\s+class\\b|\\bcompanion\\s+object\\b|\\bsuspend\\s+fun\\b|\\blateinit\\b|" +
           "\\bby\\s+lazy\\b|\\binline\\s+fun\\b",
@@ -148,7 +148,7 @@ public final class CodeLanguageDetector {
       new Feature("^\\s*using\\s+System(\\.\\w+)*\\s*;", 5),
       new Feature("^\\s*namespace\\s+[\\w.]+", 3),
       new Feature("\\bConsole\\.(WriteLine|Write|ReadLine)\\(", 4),
-      new Feature("\\{\\s*get;\\s*(private\\s+)?(set;)?\\s*\\}", 5),
+      new Feature("\\{\\s*get;\\s*+(private\\s++)?(set;)?\\s*+\\}", 5),
       new Feature(
         "\\b(public|private|internal|protected)\\s+(static\\s+)?(async\\s+)?" +
           "(void|string|int|bool|Task(<[^>]+>)?)\\s+\\w+\\s*\\(",
@@ -158,7 +158,7 @@ public final class CodeLanguageDetector {
       new Feature(SEMICOLON, 1)
     ),
     new Language("python",
-      new Feature("^\\s*def\\s+\\w+\\s*\\([^)]*\\)\\s*(->\\s*[\\w\\[\\], .]+)?:\\s*$", 5),
+      new Feature("^\\s*def\\s+\\w+\\s*\\([^)]*\\)\\s*(->\\s*+[\\w\\[\\], .]++)?:\\s*$", 5),
       new Feature("^\\s*class\\s+\\w+(\\([^)]*\\))?\\s*:\\s*$", 4),
       new Feature(
         "^\\s*from\\s+[\\w.]+\\s+import\\s+|^\\s*import\\s+\\w+(\\s+as\\s+\\w+)?\\s*$",
@@ -191,7 +191,7 @@ public final class CodeLanguageDetector {
     new Language("css",
       // Possessive, so that ICU doesn't try every split of a line of words without a brace
       new Feature("^\\s*[.#]?[\\w-]++(\\s*+[,>+~]?\\s*+[.#:]?[\\w-]++)*+\\s*\\{\\s*$", 2),
-      new Feature("^\\s*[\\w-]+\\s*:\\s*[^;{}]+;\\s*$", 2),
+      new Feature("^\\s*[\\w-]+\\s*:[^;{}]++;\\s*$", 2),
       new Feature("@(media|import|keyframes|font-face|supports)\\b", 4),
       new Feature("\\b\\d+(\\.\\d+)?(px|em|rem|vh|vw|pt)\\b|#[0-9a-fA-F]{3,6}\\b", 1),
       new Feature("\\bfunction\\b|=>|\\b(var|let|const)\\s+\\w+\\s*=|\\(\\)\\s*;", -4)
@@ -211,7 +211,7 @@ public final class CodeLanguageDetector {
     ),
     new Language("cpp",
       new Feature(
-        "^\\s*use\\s+\\w+::|\\bfn\\s+\\w+|\\blet\\s+(mut\\s+)?\\w+|\\bimpl\\b|\\w+!\\(|" +
+        "^\\s*use\\s+\\w+::|\\bfn\\s+\\w+|\\blet\\s+(mut\\s+)?\\w+|\\bimpl\\b|\\b\\w+!\\(|" +
           "\\bmatch\\s+\\w+\\s*\\{",
         -4
       ),
@@ -223,7 +223,7 @@ public final class CodeLanguageDetector {
       new Feature("std::|cout\\s*<<|cin\\s*>>|\\btemplate\\s*<|\\bnamespace\\s+\\w+", 4),
       new Feature("^\\s*#include\\s*<(iostream|vector|string|map|memory|algorithm)>", 5),
       new Feature("^\\s*#(include|define|ifdef|ifndef|endif|pragma)\\b", 2),
-      new Feature("\\bclass\\s+\\w+\\s*(:\\s*(public|private)\\s+\\w+)?\\s*\\{|\\w+::\\w+", 2),
+      new Feature("\\bclass\\s+\\w++\\s*+(:\\s*+(public|private)\\s++\\w+)?\\s*+\\{|\\b\\w+::\\w+", 2),
       new Feature("\\bint\\s+main\\s*\\(", 2),
       new Feature(SEMICOLON, 1)
     ),
@@ -236,7 +236,7 @@ public final class CodeLanguageDetector {
       new Feature(SEMICOLON, -2)
     ),
     new Language("rust",
-      new Feature("\\bfn\\s+\\w+\\s*(<[^>]*>)?\\s*\\(", 3),
+      new Feature("\\bfn\\s+\\w++\\s*+(<[^>]*>)?\\s*+\\(", 3),
       new Feature("\\blet\\s+mut\\b|&mut\\b|&self\\b|\\bimpl\\b|\\bpub\\s+(fn|struct|enum)\\b", 4),
       new Feature("^\\s*use\\s+\\w+(::[\\w{}*, ]+)+;", 4),
       new Feature("\\b\\w+!\\(", 2),
@@ -253,8 +253,8 @@ public final class CodeLanguageDetector {
         "\\bguard\\s+let\\b|\\bif\\s+let\\b|@(IBOutlet|IBAction|State|Published|Binding|objc)\\b",
         6
       ),
-      new Feature("\\bfunc\\s+\\w+\\s*(<[^>]+>)?\\s*\\(", 2),
-      new Feature("\\b(let|var)\\s+\\w+\\s*(:\\s*[\\w<>?\\[\\]]+)?\\s*=", 1),
+      new Feature("\\bfunc\\s+\\w++\\s*+(<[^>]+>)?\\s*+\\(", 2),
+      new Feature("\\b(let|var)\\s+\\w++\\s*+(:\\s*+[\\w<>?\\[\\]]++)?\\s*+=", 1),
       new Feature("->\\s*[\\w<>?\\[\\]]+\\s*\\{|\\bstruct\\s+\\w+\\s*:\\s*View\\b", 2),
       new Feature(SEMICOLON, -2)
     ),
@@ -285,7 +285,7 @@ public final class CodeLanguageDetector {
     ),
     new Language("sql",
       new Feature("^\\s*(def|import|from|class)\\s|\\bself\\.|\\b(cursor|execute|query)\\(", -6),
-      new Feature("\\bSELECT\\s+[\\w*.,\\s()]+\\s+FROM\\s+\\w+", 5),
+      new Feature("\\bSELECT\\s++[\\w*.,()][\\w*.,\\s()]*\\sFROM\\s+\\w+", 5),
       new Feature(
         "\\b(INSERT\\s+INTO|CREATE\\s+(TABLE|INDEX|VIEW)|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|" +
           "ALTER\\s+TABLE|DROP\\s+TABLE)\\b",
@@ -325,7 +325,7 @@ public final class CodeLanguageDetector {
   // "#1 0x00007f in main ()"), of lldb ("frame #") and of exceptions of Java
   private static final Pattern LOG_LINE = compileLines(
     "^\\s*(\\[?\\d{2,4}[-./]\\d{1,2}[-./]\\d{1,4}[ T]\\d{1,2}:\\d{2}|\\[?\\d{1,2}:\\d{2}:\\d{2}|" +
-      "[VDIWEF]/[\\w.-]+.*:|\\[?(INFO|WARN|WARNING|ERROR|DEBUG|TRACE|FATAL)\\]?\\b|" +
+      "[VDIWEF]/[\\w.-]++.*:|\\[?(INFO|WARN|WARNING|ERROR|DEBUG|TRACE|FATAL)\\]?\\b|" +
       "at\\s+[\\w$.<>]+\\([\\w.]*(:\\d+)?\\)|Traceback \\(most recent call last\\)|" +
       "File \"[^\"]+\", line \\d+|" +
       "\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d{3}\\s+\\d+\\s+\\d+\\s+[VDIWEF]\\s|" +
@@ -336,7 +336,7 @@ public final class CodeLanguageDetector {
   private static final Pattern LIST_LINE =
     compileLines("^\\s*([-*•]|\\d+[.)])\\s+\\S");
   private static final Pattern YAML_KEY = Pattern.compile(
-    "^([ \\t]*)(- )?[a-z_][\\w.-]*:([ \\t]+[^\\s{}\\[\\];][^;{}\\n]*)?[ \\t]*$",
+    "^([ \\t]*)(- )?[a-z_][\\w.-]*:([ \\t]+[^\\s{}\\[\\];][^;{}\\n]*+)?[ \\t]*$",
     Pattern.MULTILINE
   );
   private static final Pattern YAML_ITEM =
