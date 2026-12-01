@@ -158,7 +158,7 @@ public class MessagesLoader implements Client.ResultHandler {
     this.viewport = tdlib.messageViewer().createViewport(messageSource, manager.controller());
   }
 
-  void recycleMessageViewer () {
+  private void recycleMessageViewer () {
     if (viewport != null) {
       viewport.performDestroy();
       viewport = null;
@@ -573,6 +573,11 @@ public class MessagesLoader implements Client.ResultHandler {
       lastHandler = null;
       isLoading = false;
     }
+  }
+
+  public void destroy () {
+    reuse();
+    recycleMessageViewer();
   }
 
   public void loadPreviewMessages () {
