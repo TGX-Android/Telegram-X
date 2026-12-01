@@ -10306,7 +10306,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       TdlibForumTopicManager.Entry entry =
         tdlib.topics().findAndObserve(forumTopicKey, this);
 
-      if (entry != null) {
+      if (entry != null && !entry.isNotFound()) {
         after.runWithBool(true);
       } else {
         synchronized (forumTopicKey) {
