@@ -56,6 +56,7 @@ import androidx.annotation.IdRes;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.annotation.StringRes;
 import androidx.core.view.inputmethod.InputConnectionCompat;
 
@@ -1854,6 +1855,15 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     if (!focused) {
       isQuoteTutorialArmed = false;
     }
+  }
+
+  @Override
+  @RequiresApi(Build.VERSION_CODES.O)
+  public int getAutofillType () {
+    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+      return AUTOFILL_TYPE_NONE;
+    }
+    return super.getAutofillType();
   }
 
   @Override
