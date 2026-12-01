@@ -1131,7 +1131,8 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
     } else if (viewId == R.id.btn_update) {
       Intents.openSelfGooglePlay();
     } else if (viewId == R.id.btn_shareError) {
-      Intents.shareText(U.getUsefulMetadata(null) + "\n" + crash.message);
+      String details = U.getUsefulMetadata(null) + "\n" + crash.message;
+      Intents.shareText(TD.toExpandableQuoteCopyText(details));
     } else if (viewId == R.id.btn_eraseDatabase) {
       if (isErasingData)
         return;

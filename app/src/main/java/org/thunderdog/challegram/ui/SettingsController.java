@@ -1312,7 +1312,7 @@ public class SettingsController extends ViewController<Void> implements
         });
       }
     } else if (viewId == R.id.btn_copyDebug) {
-      UI.copyText(U.getUsefulMetadata(tdlib), R.string.CopiedText);
+      copyReportDetails();
     } else if (viewId == R.id.btn_themeSettings) {
       navigateTo(new SettingsThemeController(context, tdlib));
     } else if (viewId == R.id.btn_tweakSettings) {
@@ -1542,7 +1542,7 @@ public class SettingsController extends ViewController<Void> implements
       if (id == R.id.btn_copyText) {
         UI.copyText(Lang.getAppBuildAndVersion(tdlib), R.string.CopiedText);
       } else if (id == R.id.btn_copyDebug) {
-        UI.copyText(U.getUsefulMetadata(tdlib), R.string.CopiedText);
+        copyReportDetails();
       } else if (id == R.id.btn_pushService) {
         SettingsBugController c = new SettingsBugController(context, tdlib);
         c.setArguments(new SettingsBugController.Args(SettingsBugController.Section.PUSH));
@@ -1561,6 +1561,11 @@ public class SettingsController extends ViewController<Void> implements
       }
       return true;
     });
+  }
+
+  private void copyReportDetails () {
+    String details = U.getUsefulMetadata(tdlib);
+    UI.copyText(TD.toExpandableQuoteCopyText(details), R.string.CopiedText);
   }
 
   @Override

@@ -5346,6 +5346,40 @@ public class TD {
     return toCopyText(new TdApi.FormattedText(text, new TdApi.TextEntity[] {entity}));
   }
 
+  public static CharSequence toExpandableQuoteCopyText (String text) {
+    return toCopyText(toExpandableQuoteWithCode(text, 0));
+  }
+
+  public static TdApi.FormattedText toExpandableQuoteWithCode (String text, int quoteStart) {
+    StringBuilder b = new StringBuilder(text.length());
+    List<TdApi.TextEntity> entities = new ArrayList<>();
+    int start = 0;
+    int codeStart = -1;
+    for (int i = quoteStart; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == '\n') {
+        codeStart = -1;
+      } else if (c == '`') {
+        if (codeStart == -1) {
+          codeStart = i;
+        } else {
+          if (i > codeStart + 1) {
+            b.append(text, start, codeStart);
+            int length = i - codeStart - 1;
+            entities.add(new TdApi.TextEntity(b.length(), length, new TdApi.TextEntityTypeCode()));
+            b.append(text, codeStart + 1, i);
+            start = i + 1;
+          }
+          codeStart = -1;
+        }
+      }
+    }
+    b.append(text, start, text.length());
+    TdApi.TextEntityType quote = new TdApi.TextEntityTypeExpandableBlockQuote();
+    entities.add(0, new TdApi.TextEntity(quoteStart, b.length() - quoteStart, quote));
+    return new TdApi.FormattedText(b.toString(), entities.toArray(new TdApi.TextEntity[0]));
+  }
+
   public static CharSequence toCharSequence (TdApi.ChatFolderName name) {
     return toCharSequence(name.text, TextEntityOption.ALLOW_INTERNAL | BitwiseUtils.optional(TextEntityOption.DISABLE_ANIMATIONS, !name.animateCustomEmoji), true);
   }

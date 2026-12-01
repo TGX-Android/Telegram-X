@@ -35,6 +35,7 @@ import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.navigation.BackHeaderButton;
 import org.thunderdog.challegram.navigation.DoubleHeaderView;
@@ -171,7 +172,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
       File file = new File(filePath);
       Intents.openFile(context, file, mimeType);
     } else if (id == R.id.btn_share) {
-      Intents.shareText(rawText);
+      Intents.shareText(toCopyText());
     } else if (id == R.id.btn_copyText) {
       copyText();
     } else if (id == R.id.btn_search) {
@@ -254,8 +255,15 @@ public class TextController extends ViewController<TextController.Arguments> imp
     if (rawText == null) {
       UI.showToast(R.string.TextNotLoadedHint, Toast.LENGTH_SHORT);
     } else {
-      UI.copyText(rawText, R.string.CopiedText);
+      UI.copyText(toCopyText(), R.string.CopiedText);
     }
+  }
+
+  private CharSequence toCopyText () {
+    if (getArgumentsStrict().mode == MODE_RAW_TEXT) {
+      return TD.toExpandableQuoteCopyText(rawText);
+    }
+    return rawText;
   }
 
   @Override

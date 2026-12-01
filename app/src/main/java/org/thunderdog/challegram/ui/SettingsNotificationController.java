@@ -2081,6 +2081,7 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
         report += " " + error;
       }
       report += "\n\n";
+      int quoteStart = report.length();
       String configuration = retriever.getConfiguration();
       if (!StringUtils.isEmpty(configuration)) {
         report += "Configuration:\n" + configuration;
@@ -2091,7 +2092,7 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
       if (fullError != null) {
         report += "\n\n" + Log.toString(fullError);
       }
-      tdlib.ui().shareText(this, report);
+      tdlib.ui().shareQuote(this, report, quoteStart);
     }
   }
 
@@ -2224,7 +2225,7 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
           } else if (callProblem == CallProblems.Type.DISPLAY_FAILED) {
             String report = tdlib.settings().buildCallReport();
             if (!StringUtils.isEmpty(report)) {
-              tdlib.ui().shareText(this, report);
+              tdlib.ui().shareQuote(this, report);
             }
           } else {
             CallProblems.openSettings(context, callProblem);
@@ -2248,7 +2249,7 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
         case TdlibNotificationManager.Status.INTERNAL_ERROR: {
           String report = tdlib.settings().buildNotificationReport();
           if (!StringUtils.isEmpty(report)) {
-            tdlib.ui().shareText(this, report);
+            tdlib.ui().shareQuote(this, report);
           }
           break;
         }

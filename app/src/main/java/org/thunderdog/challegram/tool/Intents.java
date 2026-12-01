@@ -28,6 +28,7 @@ import android.os.Bundle;
 import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.text.Spanned;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -554,13 +555,17 @@ public class Intents {
     }
   }
 
-  public static void shareText (String text) {
+  public static void shareText (CharSequence text) {
     try {
       Intent intent;
 
       intent = new Intent(Intent.ACTION_SEND);
       intent.setType("text/plain");
-      intent.putExtra(Intent.EXTRA_TEXT, text);
+      intent.putExtra(Intent.EXTRA_TEXT, text.toString());
+      String htmlText = text instanceof Spanned ? TD.toHtmlCopyText((Spanned) text) : null;
+      if (htmlText != null) {
+        intent.putExtra(Intent.EXTRA_HTML_TEXT, htmlText);
+      }
 
       UI.startActivity(Intent.createChooser(intent, Lang.getString(R.string.ShareTitleText)));
     } catch (Throwable t) {
