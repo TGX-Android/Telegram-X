@@ -2362,6 +2362,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void addItems (long chatId, TdApi.MessageTopic topicId, long fromMessageId, int loadCount, TdApi.FoundChatMessages messages) {
+    if (inForceEditMode()) {
+      isLoading = false;
+      return;
+    }
     long messagesChatId = TD.getChatId(messages.messages);
     if (messagesChatId == 0) {
       messagesChatId = chatId;
@@ -4181,7 +4185,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (index == -1) {
       return false;
     }
-    if (mediaView == null || mediaView.isMovingItem()) {
+    if (mediaView == null || mediaView.isMovingItem() || inForceEditMode()) {
       return false;
     }
     /*TODO?
@@ -4653,12 +4657,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
 
     public void deleteItem (int indexInStack, MediaItem item) {
+      if (this.indexInStack > indexInStack) {
+        this.indexInStack--;
+      }
       int index = indexOf(item);
       if (index != -1) {
         items.remove(index);
-        if (this.indexInStack > indexInStack) {
-          this.indexInStack--;
-        }
         adapter.notifyItemRemoved(index);
         adapter.controller.thumbsRecyclerView.invalidateItemDecorations();
       }
