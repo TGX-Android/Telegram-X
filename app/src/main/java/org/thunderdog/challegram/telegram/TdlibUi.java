@@ -3073,7 +3073,8 @@ public class TdlibUi extends Handler {
       return;
     }
 
-    final boolean isFromSecretChat = options != null && options.sourceMessage != null && ChatId.isSecret(options.sourceMessage.getChatId());
+    final boolean isFromSecretChat = options != null && options.messageId != null &&
+      ChatId.isSecret(options.messageId.getChatId());
 
     final int instantViewMode;
     final int embedViewMode;
