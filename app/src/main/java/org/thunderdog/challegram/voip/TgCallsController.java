@@ -87,47 +87,47 @@ public class TgCallsController extends VoIPInstance {
   }
 
   @Override
-  protected void handleAudioOutputGainControlEnabled (boolean isEnabled) {
+  protected synchronized void handleAudioOutputGainControlEnabled (boolean isEnabled) {
     updateAudioOutputGainControlEnabled(nativePtr(), isEnabled);
   }
 
   @Override
-  protected void handleEchoCancellationStrengthChange (int strength) {
+  protected synchronized void handleEchoCancellationStrengthChange (int strength) {
     updateEchoCancellationStrength(nativePtr(), strength);
   }
 
   @Override
-  protected void handleMicDisabled (boolean isDisabled) {
+  protected synchronized void handleMicDisabled (boolean isDisabled) {
     updateMicrophoneDisabled(nativePtr(), isDisabled);
   }
 
   @Override
-  protected void handleNetworkTypeChange (@CallNetworkType int type) {
+  protected synchronized void handleNetworkTypeChange (@CallNetworkType int type) {
     updateNetworkType(nativePtr(), type);
   }
 
   @Override
-  public long getConnectionId () {
-    return preferredConnectionId(nativePtr());
+  public synchronized long getConnectionId () {
+    return nativePtr != 0 ? preferredConnectionId(nativePtr) : 0;
   }
 
   @Nullable
-  public String getLastError () {
+  public synchronized String getLastError () {
     return lastError(nativePtr());
   }
 
   @Override
-  public CharSequence collectDebugLog () {
+  public synchronized CharSequence collectDebugLog () {
     return debugLog(nativePtr());
   }
 
   @Override
-  public void getNetworkStats (NetworkStats out) {
+  public synchronized void getNetworkStats (NetworkStats out) {
     fetchNetworkStats(nativePtr(), out);
   }
 
   @Override
-  public void performDestroy () {
+  public synchronized void performDestroy () {
     if (nativePtr != 0) {
       destroyInstance(nativePtr);
       nativePtr = 0;
@@ -153,7 +153,9 @@ public class TgCallsController extends VoIPInstance {
   // Called from TDLib
 
   @Override
-  public void handleIncomingSignalingData (byte[] buffer) {
-    processIncomingSignalingData(nativePtr(), buffer);
+  public synchronized void handleIncomingSignalingData (byte[] buffer) {
+    if (nativePtr != 0) {
+      processIncomingSignalingData(nativePtr, buffer);
+    }
   }
 }
