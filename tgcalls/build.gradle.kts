@@ -18,6 +18,12 @@ androidComponents {
 }
 
 tasks.withType(JavaCompile::class.java).configureEach {
+  // A rule of JUnit for tests of jni_zero, and the AV1 codecs, whose native code isn't built
+  exclude(
+    "org/jni_zero/JniResetterRule.java",
+    "org/webrtc/Dav1dDecoder.java",
+    "org/webrtc/LibaomAv1Encoder.java"
+  )
   options.compilerArgs.addAll(listOf(
     "-Xlint:-rawtypes",
     "-Xlint:-cast",
@@ -46,9 +52,10 @@ android {
     val webrtcDir = "./../app/jni/tgvoip/third_party/webrtc"
     java.directories.addAll(listOf(
       "${webrtcDir}/rtc_base/java/src",
-      "${webrtcDir}/modules/audio_device/android/java/src",
       "${webrtcDir}/sdk/android/api",
       "${webrtcDir}/sdk/android/src/java",
+      "${webrtcDir}/generated/java",
+      "./../app/jni/tgvoip/third_party/webrtc_deps/third_party/jni_zero/java/src",
       "../thirdparty/WebRTC/src/java"
     ))
   }

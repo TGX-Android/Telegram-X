@@ -83,11 +83,6 @@
 	url = https://github.com/TGX-Android/X-Android
 	shallow = true
 	branch = main
-[submodule "usrsctp"]
-	path = app/jni/tgvoip/third_party/usrsctp
-	url = https://github.com/sctplab/usrsctp
-	shallow = true
-	branch = master
 [submodule "libsrtp"]
 	path = app/jni/tgvoip/third_party/libsrtp
 	url = https://github.com/cisco/libsrtp
@@ -113,24 +108,9 @@
 	url = https://github.com/TGX-Android/tgcalls
 	shallow = true
 	branch = production
-[submodule "libevent"]
-	path = app/jni/tgvoip/third_party/libevent
-	url = https://github.com/TGX-Android/libevent
-	shallow = true
-	branch = main
-[submodule "crc32c"]
-	path = app/jni/tgvoip/third_party/crc32c
-	url = https://github.com/google/crc32c
-	shallow = true
-	branch = main
 [submodule "rnnoise"]
 	path = app/jni/tgvoip/third_party/rnnoise
 	url = https://github.com/xiph/rnnoise
-	shallow = true
-	branch = main
-[submodule "rtc_base"]
-	path = app/jni/tgvoip/third_party/webrtc_deps/base
-	url = https://chromium.googlesource.com/chromium/src/base
 	shallow = true
 	branch = main
 [submodule "rtc_third_party"]

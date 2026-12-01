@@ -265,7 +265,6 @@ add_library(absl STATIC
   "${ABSL_DIR}/absl/base/internal/strerror.cc"
   "${ABSL_DIR}/absl/base/internal/sysinfo.cc"
   "${ABSL_DIR}/absl/base/internal/thread_identity.cc"
-  "${ABSL_DIR}/absl/base/internal/throw_delegate.cc"
   "${ABSL_DIR}/absl/base/internal/unscaledcycleclock.cc"
   "${ABSL_DIR}/absl/base/log_severity.cc"
   "${ABSL_DIR}/absl/container/internal/hash_generator_testing.cc"
@@ -299,7 +298,6 @@ add_library(absl STATIC
   "${ABSL_DIR}/absl/random/internal/chi_square.cc"
   "${ABSL_DIR}/absl/random/internal/distribution_test_util.cc"
   "${ABSL_DIR}/absl/random/internal/nanobenchmark.cc"
-  "${ABSL_DIR}/absl/random/internal/pool_urbg.cc"
   "${ABSL_DIR}/absl/random/internal/randen.cc"
   "${ABSL_DIR}/absl/random/internal/randen_detect.cc"
   "${ABSL_DIR}/absl/random/internal/randen_hwaes.cc"
@@ -331,7 +329,6 @@ add_library(absl STATIC
   "${ABSL_DIR}/absl/strings/str_cat.cc"
   "${ABSL_DIR}/absl/strings/str_replace.cc"
   "${ABSL_DIR}/absl/strings/str_split.cc"
-  "${ABSL_DIR}/absl/strings/string_view.cc"
   "${ABSL_DIR}/absl/strings/substitute.cc"
   "${ABSL_DIR}/absl/synchronization/barrier.cc"
   "${ABSL_DIR}/absl/synchronization/blocking_counter.cc"
@@ -355,13 +352,25 @@ add_library(absl STATIC
   "${ABSL_DIR}/absl/time/internal/cctz/src/zone_info_source.cc"
   "${ABSL_DIR}/absl/time/internal/test_util.cc"
   "${ABSL_DIR}/absl/time/time.cc"
-  "${ABSL_DIR}/absl/types/bad_any_cast.cc"
-  "${ABSL_DIR}/absl/types/bad_optional_access.cc"
-  "${ABSL_DIR}/absl/types/bad_variant_access.cc"
+
+  "${ABSL_DIR}/absl/base/throw_delegate.cc"
+  "${ABSL_DIR}/absl/strings/internal/stringify_sink.cc"
+
+  "${ABSL_DIR}/absl/crc/crc32c.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc_cord_state.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc_memcpy_fallback.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc_memcpy_x86_arm_combined.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc_non_temporal_memcpy.cc"
+  "${ABSL_DIR}/absl/crc/internal/crc_x86_arm_combined.cc"
   )
 target_compile_definitions(absl PRIVATE
   ABSL_ALLOCATOR_NOTHROW=1
 )
 target_include_directories(absl PUBLIC
   "${ABSL_DIR}"
+)
+# WebRTC M159 needs C++20, and Abseil depends on the standard its users have
+target_compile_options(absl PUBLIC
+  "$<$<COMPILE_LANGUAGE:CXX>:-std=c++20>"
 )

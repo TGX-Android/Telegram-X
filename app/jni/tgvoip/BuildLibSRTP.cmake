@@ -57,7 +57,7 @@ target_include_directories(srtp PRIVATE
   "${STUB_DIR}"
 )
 target_link_libraries(srtp PUBLIC
-  usrsctp ssl
+  ssl
 )
 target_include_directories(srtp PUBLIC
   "${SRTP_DIR}/include"

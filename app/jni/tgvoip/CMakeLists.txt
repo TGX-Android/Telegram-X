@@ -6,8 +6,6 @@ message(STATUS "Building ${PROJECT_NAME} platform: ${ANDROID_PLATFORM} abi: ${AN
 set(TGCALLS_DEPS_DIR "${PROJECT_SOURCE_DIR}/third_party")
 set(STUB_DIR "${PROJECT_SOURCE_DIR}/stub")
 
-# usrsctp
-include("${PROJECT_SOURCE_DIR}/BuildUsrSCTP.cmake")
 # srtp
 include("${PROJECT_SOURCE_DIR}/BuildLibSRTP.cmake")
 # openh264
@@ -68,7 +66,6 @@ add_library(${TGCALLS_LIB} SHARED
   "${WEBRTC_DIR}/sdk/android/src/jni/logging/log_sink.cc"
 
   "${WEBRTC_DIR}/sdk/android/src/jni/pc/add_ice_candidate_observer.cc"
-  "${WEBRTC_DIR}/sdk/android/src/jni/pc/audio.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/pc/audio_track.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/pc/call_session_file_rotating_log_sink.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/pc/crypto_options.cc"
@@ -105,10 +102,10 @@ add_library(${TGCALLS_LIB} SHARED
   "${WEBRTC_DIR}/sdk/android/src/jni/builtin_audio_encoder_factory_factory.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/egl_base_10_impl.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/encoded_image.cc"
+  "${WEBRTC_DIR}/sdk/android/src/jni/environment.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/h264_utils.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/java_i420_buffer.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/jni_common.cc"
-  "${WEBRTC_DIR}/sdk/android/src/jni/jni_generator_helper.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/jni_helpers.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/jvm.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/native_capturer_observer.cc"
@@ -133,6 +130,12 @@ add_library(${TGCALLS_LIB} SHARED
   "${WEBRTC_DIR}/sdk/android/src/jni/vp9_codec.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/wrapped_native_i420_buffer.cc"
   "${WEBRTC_DIR}/sdk/android/src/jni/yuv_helper.cc"
+
+  "${TGCALLS_DEPS_DIR}/webrtc_deps/third_party/jni_zero/common_apis.cc"
+  "${TGCALLS_DEPS_DIR}/webrtc_deps/third_party/jni_zero/default_conversions.cc"
+  "${TGCALLS_DEPS_DIR}/webrtc_deps/third_party/jni_zero/java_refs.cc"
+  "${TGCALLS_DEPS_DIR}/webrtc_deps/third_party/jni_zero/jni_zero.cc"
+  "${TGCALLS_DEPS_DIR}/webrtc_deps/third_party/jni_zero/logging.cc"
 )
 target_include_directories(${TGCALLS_LIB} PRIVATE
   "${WEBRTC_DIR}/generated"
@@ -141,8 +144,8 @@ target_include_directories(${TGCALLS_LIB} PRIVATE
   .
   "${TGCALLS_DEPS_DIR}/abseil-cpp"
   "${YUV_DIR}/include"
-  "${TGCALLS_DEPS_DIR}/webrtc_deps"
   "${STUB_DIR}"
+  "${TGCALLS_DEPS_DIR}/webrtc_deps"
 )
 if (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a")
   set_target_properties(${TGCALLS_LIB} PROPERTIES
@@ -150,6 +153,9 @@ if (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a"
   )
 endif()
 target_compile_definitions(${TGCALLS_LIB} PUBLIC ${WEBRTC_OPTIONS})
+target_compile_options(${TGCALLS_LIB} PRIVATE
+  "$<$<COMPILE_LANGUAGE:CXX>:-std=c++20>"
+)
 target_compile_definitions(${TGCALLS_LIB} PRIVATE
   TDLIB_TDAPI_CLASS_PATH="org/drinkless/tdlib/TdApi"
 )
