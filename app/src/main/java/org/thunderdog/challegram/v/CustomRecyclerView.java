@@ -202,6 +202,16 @@ public class CustomRecyclerView extends RecyclerView implements Animated {
     }
   }
 
+  private boolean isInitialized;
+
+  public boolean isInitialized () {
+    return isInitialized;
+  }
+
+  public void setInitialized () {
+    isInitialized = true;
+  }
+
   private Runnable pendingAction;
 
   @Override

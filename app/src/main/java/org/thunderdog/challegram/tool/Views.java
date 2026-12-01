@@ -27,6 +27,7 @@ import android.os.Build;
 import android.text.Editable;
 import android.text.Layout;
 import android.text.TextUtils;
+import android.util.SparseBooleanArray;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -781,23 +782,46 @@ public class Views {
       return;
     }
     LinearLayoutManager manager = (LinearLayoutManager) recyclerView.getLayoutManager();
-    int first = manager.findFirstVisibleItemPosition();
-    int last = manager.findLastVisibleItemPosition();
-
-    if (first != RecyclerView.NO_POSITION && last != RecyclerView.NO_POSITION) {
-      for (int i = first; i <= last; i++) {
-        View view = manager.findViewByPosition(i);
-        if (view instanceof WebViewHolder) {
-          ((WebViewHolder) view).destroyWebView();
-        }
-        if (view instanceof Destroyable) {
-          ((Destroyable) view).performDestroy();
-        } else if (view instanceof RecyclerView) {
-          destroyRecyclerView((RecyclerView) view);
+    for (int i = 0; i < recyclerView.getChildCount(); i++) {
+      destroyItemView(recyclerView.getChildAt(i));
+    }
+    // A cache of 0 recycles the cached and prefetched rows into the listener
+    RecyclerView.RecyclerListener listener = holder -> destroyItemView(holder.itemView);
+    boolean prefetchEnabled = manager.isItemPrefetchEnabled();
+    recyclerView.addRecyclerListener(listener);
+    manager.setItemPrefetchEnabled(false);
+    recyclerView.setItemViewCacheSize(0);
+    recyclerView.removeRecyclerListener(listener);
+    manager.setItemPrefetchEnabled(prefetchEnabled);
+    recyclerView.setItemViewCacheSize(DEFAULT_ITEM_VIEW_CACHE_SIZE);
+    RecyclerView.Adapter<?> adapter = recyclerView.getAdapter();
+    if (adapter != null) {
+      RecyclerView.RecycledViewPool pool = recyclerView.getRecycledViewPool();
+      SparseBooleanArray viewTypes = new SparseBooleanArray();
+      for (int i = 0; i < adapter.getItemCount(); i++) {
+        viewTypes.put(adapter.getItemViewType(i), true);
+      }
+      for (int i = 0; i < viewTypes.size(); i++) {
+        RecyclerView.ViewHolder holder;
+        while ((holder = pool.getRecycledView(viewTypes.keyAt(i))) != null) {
+          destroyItemView(holder.itemView);
         }
       }
     }
     recyclerView.removeAllViewsInLayout();
+  }
+
+  private static final int DEFAULT_ITEM_VIEW_CACHE_SIZE = 2;
+
+  private static void destroyItemView (View view) {
+    if (view instanceof WebViewHolder) {
+      ((WebViewHolder) view).destroyWebView();
+    }
+    if (view instanceof Destroyable) {
+      ((Destroyable) view).performDestroy();
+    } else if (view instanceof RecyclerView) {
+      destroyRecyclerView((RecyclerView) view);
+    }
   }
 
   public static boolean setGravity (View view, int gravity) {

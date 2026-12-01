@@ -493,6 +493,10 @@ public class SettingHolder extends RecyclerView.ViewHolder {
         }
         break;
       }
+      case ListItem.TYPE_RECYCLER_HORIZONTAL: {
+        ((RecyclerView) itemView).setAdapter(null);
+        break;
+      }
       default: {
         if (itemView instanceof Destroyable) {
           ((Destroyable) itemView).performDestroy();

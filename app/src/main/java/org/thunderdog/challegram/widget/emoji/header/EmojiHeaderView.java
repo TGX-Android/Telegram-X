@@ -38,6 +38,7 @@ import org.thunderdog.challegram.data.TGStickerSetInfo;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.widget.emoji.EmojiHeaderCollapsibleSectionView;
 import org.thunderdog.challegram.widget.emoji.EmojiLayoutRecyclerController;
 import org.thunderdog.challegram.widget.emoji.section.EmojiSection;
@@ -131,6 +132,10 @@ public class EmojiHeaderView extends FrameLayout implements FactorAnimator.Targe
   private void checkAllowMedia () {
     goToMediaPageSection.setVisibility(allowMedia && mediaMustBeVisibility ? VISIBLE : GONE);
     recyclerView.setPadding(Screen.dp(DEFAULT_PADDING), 0, Screen.dp(DEFAULT_PADDING + (allowMedia ? 44 : 0)), 0);
+  }
+
+  public void destroy () {
+    Views.destroyRecyclerView(recyclerView);
   }
 
   public void setSectionsOnClickListener (OnClickListener onClickListener) {

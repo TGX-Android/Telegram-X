@@ -1952,8 +1952,9 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
   }
 
   private void initRecycler (ListItem item, CustomRecyclerView recyclerView) {
-    final boolean isInitialization = recyclerView.getAdapter() == null;
+    final boolean isInitialization = !recyclerView.isInitialized();
     if (isInitialization) {
+      recyclerView.setInitialized();
       recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
         @Override
         public void onScrolled (RecyclerView recyclerView, int dx, int dy) {
