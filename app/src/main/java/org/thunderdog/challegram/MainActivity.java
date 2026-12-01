@@ -875,7 +875,8 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
     if (Intents.ACTION_OPEN_CALL.equals(action)) {
       openCallController(intent.getBooleanExtra(Intents.KEY_OPEN_CHAT, false));
-      if (intent.getBooleanExtra(Intents.KEY_ANSWER_CALL, false)) {
+      if (intent.getBooleanExtra(Intents.KEY_ANSWER_CALL, false) &&
+        Intents.isCallBackTrusted(intent)) {
         // Only a resumed activity asks for the microphone, and an intent comes before onResume
         if (getActivityState() == UI.State.RESUMED) {
           answerIncomingCall(intent);

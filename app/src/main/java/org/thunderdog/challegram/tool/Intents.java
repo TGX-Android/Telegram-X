@@ -726,6 +726,15 @@ public class Intents {
     return intent;
   }
 
+  public static Intent valueOfAnswerCallInApp (int accountId, int callId) {
+    Intent intent = valueOfCallInApp(false);
+    intent.putExtra(KEY_ANSWER_CALL, true);
+    intent.putExtra(KEY_ACCOUNT_ID, accountId);
+    intent.putExtra(KEY_CALL_ID, callId);
+    intent.putExtra(KEY_CALL_BACK_TOKEN, callBackToken());
+    return intent;
+  }
+
   public static Intent valueOfCallBack (int accountId, long userId) {
     Intent intent = new Intent(UI.getContext(), MainActivity.class);
     secureIntent(intent, false);

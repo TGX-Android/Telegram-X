@@ -79,11 +79,7 @@ public class CallActivity extends BaseActivity {
     boolean needAnswer = intent.getBooleanExtra(Intents.KEY_ANSWER_CALL, false);
     if (!isPhoneLocked()) {
       if (needAnswer) {
-        Intent inApp = Intents.valueOfCallInApp(false);
-        inApp.putExtra(Intents.KEY_ANSWER_CALL, true);
-        inApp.putExtra(Intents.KEY_ACCOUNT_ID, accountId);
-        inApp.putExtra(Intents.KEY_CALL_ID, callId);
-        startActivity(inApp);
+        startActivity(Intents.valueOfAnswerCallInApp(accountId, callId));
         finish();
       } else {
         openApp(false);
