@@ -98,6 +98,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.Filter;
@@ -118,6 +119,7 @@ public class TGCallService extends Service implements
   private TdApi.User user;
 
   private boolean callInitialized;
+  private @Nullable Future<byte[]> opusDnnWeights;
 
   @Override
   public int onStartCommand (Intent intent, int flags, int startId) {
@@ -385,6 +387,7 @@ public class TGCallService extends Service implements
     }
     Log.v(Log.TAG_VOIP, "TGCallService.onCreate");
     callInitialized = true;
+    opusDnnWeights = VoIP.readOpusDnnWeightsInBackground();
     AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
     try {
       if (cpuWakelock == null) {
@@ -1874,6 +1877,7 @@ public class TGCallService extends Service implements
       tdlib.listeners().unsubscribeFromCallUpdates(call.id, callListener);
       callListener = null;
     }
+    opusDnnWeights = null;
     callInitialized = false; // FIXME?
   }
 
@@ -1947,11 +1951,13 @@ public class TGCallService extends Service implements
         lastNetworkType,
         audioGainControlEnabled,
         echoCancellationStrength,
-        isMicDisabled
+        isMicDisabled,
+        opusDnnWeights
       );
     } catch (Throwable t) {
       tgcallsTemp = null;
     }
+    opusDnnWeights = null;
     final VoIPInstance tgcalls = tgcallsTemp;
 
     if (tgcalls != null) {

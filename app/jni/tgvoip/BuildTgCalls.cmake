@@ -78,6 +78,14 @@ target_include_directories(tgcalls PUBLIC
   "${TGCALLS_DIR}/tgcalls"
 )
 
+target_compile_definitions(tgcalls PRIVATE
+  TGCALLS_ENABLE_OPUS_DRED
+)
+# Before the headers of Chromium's third_party: opus as the app builds it
+target_include_directories(tgcalls BEFORE PRIVATE
+  "${STUB_DIR}"
+)
+
 target_compile_options(tgcalls PUBLIC
   -Wall -Werror -Wno-deprecated-declarations
   -fno-strict-aliasing

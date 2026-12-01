@@ -38,14 +38,14 @@ This is the complete source code and the build instructions for the official alt
 * git with LFS: `# apt install git git-lfs`
 * Run `$ git lfs install` if you just installed `git-lfs`
 * JDK: `# apt install openjdk-25-jdk`
-* rustup, and gcc to link build scripts of Rust: `# apt install rustup gcc`, then Rust of `version.rust` of `version.properties` with targets of Android: `$ scripts/setup-rust.sh`, which prints `rust.dir` for `local.properties`. Run it again after a change of `version.rust`
+* rustup, and gcc to link build scripts of Rust and to build the weights of Opus: `# apt install rustup gcc`, then Rust of `version.rust` of `version.properties` with targets of Android: `$ scripts/setup-rust.sh`, which prints `rust.dir` for `local.properties`. Run it again after a change of `version.rust`
 * If multiple JDK versions are installed:<br/>`# update-java-alternatives --list`<br/>`# update-java-alternatives --set java-1.25.0-openjdk-amd64` (or other compatible version)
 
 #### Windows
 
 * [MSYS2](https://www.msys2.org/#installation) (**UCRT64** environment)
 * Update packages: `pacman -Syu`
-* Run `pacman -S --needed git mingw-w64-ucrt-x86_64-git-lfs perl make diffutils`
+* Run `pacman -S --needed git mingw-w64-ucrt-x86_64-git-lfs mingw-w64-ucrt-x86_64-gcc perl make diffutils`
 * Run `git lfs install`
 * Run `git config --global core.longpaths true`
 * [rustup](https://rustup.rs), then Rust of `version.rust` of `version.properties` with targets of Android: `scripts/setup-rust.sh`, which prints `rust.dir` for `local.properties`

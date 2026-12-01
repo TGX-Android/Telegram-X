@@ -432,7 +432,8 @@ JNI_FUNC(jstring, toHexString, jbyteArray jArray) {
 JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
          jstring jVersion,
          jobject jConfiguration,
-         jobject jOptions) {
+         jobject jOptions,
+         jbyteArray jOpusDnnWeights) {
 
   if (!tgcalls::initialize(env)) {
     return 0;
@@ -675,6 +676,13 @@ JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
     descriptor.proxy->login = jni::from_jstring(env, proxy.getString("username"));
     descriptor.proxy->password = jni::from_jstring(env, proxy.getString("password"));
     env->DeleteLocalRef(jProxy);
+  }
+
+  if (jOpusDnnWeights != nullptr) {
+    jsize size = env->GetArrayLength(jOpusDnnWeights);
+    auto opusDnnWeights = std::make_shared<std::vector<uint8_t>>(size);
+    env->GetByteArrayRegion(jOpusDnnWeights, 0, size, (jbyte *) opusDnnWeights->data());
+    descriptor.opusDnnWeights = std::move(opusDnnWeights);
   }
 
   readPersistentState(persistentStateFilePath.c_str(), descriptor.persistentState);

@@ -28,12 +28,20 @@ import org.thunderdog.challegram.voip.annotation.VideoState;
 public class TgCallsController extends VoIPInstance {
   private final String version;
   private long nativePtr;
-  public TgCallsController (@NonNull Tdlib tdlib, @NonNull TdApi.Call call, @NonNull CallConfiguration configuration, @NonNull CallOptions options, @NonNull ConnectionStateListener stateListener, String version) {
+  public TgCallsController (
+    @NonNull Tdlib tdlib,
+    @NonNull TdApi.Call call,
+    @NonNull CallConfiguration configuration,
+    @NonNull CallOptions options,
+    @NonNull ConnectionStateListener stateListener,
+    String version,
+    @Nullable byte[] opusDnnWeights
+  ) {
     super(tdlib, call, configuration, options, stateListener);
     if (configuration.state.encryptionKey.length != 256)
       throw new IllegalArgumentException(Integer.toString(configuration.state.encryptionKey.length));
     this.version = version;
-    this.nativePtr = newInstance(version, configuration, options);
+    this.nativePtr = newInstance(version, configuration, options, opusDnnWeights);
   }
 
   private long nativePtr () {
@@ -46,7 +54,8 @@ public class TgCallsController extends VoIPInstance {
   private native long newInstance (
     @NonNull String version,
     @NonNull CallConfiguration configuration,
-    @NonNull CallOptions options
+    @NonNull CallOptions options,
+    @Nullable byte[] opusDnnWeights
   );
 
   private native long preferredConnectionId (long ptr);

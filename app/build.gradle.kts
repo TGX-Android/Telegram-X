@@ -209,7 +209,20 @@ val patchOpusTask = tasks.register<PatchOpusTask>(
   outputDir.set(layout.buildDirectory.dir(
     "generated/tgx/opus"
   ))
+  modelCacheDir.set(gradle.gradleUserHomeDir.resolve("caches/tgx/opus"))
   dependsOn(validateGitSetupTask)
+}
+
+val generateOpusDnnWeightsTask = tasks.register<GenerateOpusDnnWeightsTask>(
+  "generateOpusDnnWeights"
+) {
+  group = "Setup"
+  description = "Generates the weights of DRED and deep PLC of opus for calls"
+  msys2Dir.set(msys2Directory(config.msys2Dir))
+  opusDir.set(patchOpusTask.flatMap { it.outputDir })
+  outputDir.set(layout.buildDirectory.dir(
+    "generated/tgx/opus-dnn-weights"
+  ))
 }
 
 val patchFfmpegTask = tasks.register<PatchFfmpegTask>(
@@ -483,6 +496,8 @@ android {
     buildConfigString("LANGUAGE_PACK", Telegram.LANGUAGE_PACK)
 
     buildConfigString("THEME_FILE_EXTENSION", App.THEME_EXTENSION)
+
+    buildConfigString("OPUS_DNN_WEIGHTS_ASSET", Config.OPUS_DNN_WEIGHTS_ASSET)
 
     // Migrated from abi flavors
 
@@ -865,6 +880,11 @@ android {
         )
         addGeneratedSourceDirectory(
           generateEmojiSetsTask, GenerateEmojiSetsTask::kotlinOutputDir
+        )
+      }
+      if (!sdkVariant.isLegacy) {
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          generateOpusDnnWeightsTask, GenerateOpusDnnWeightsTask::outputDir
         )
       }
 
