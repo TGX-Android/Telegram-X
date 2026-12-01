@@ -2,6 +2,10 @@
 
 if(EXISTS "${OPUS_DIR}/CMakeLists.txt")
   set(OPUS_DRED ${ENABLE_TGVOIP})
+  if(OPUS_DRED AND ANDROID_ABI STREQUAL "armeabi-v7a")
+    # Else DNN_COMPUTE_LINEAR_IMPL of opus is undefined; NDK r24+ requires NEON
+    set(OPUS_PRESUME_NEON ON)
+  endif()
   add_subdirectory(
     "${OPUS_DIR}"
     "${CMAKE_BINARY_DIR}/third_party/opus"
