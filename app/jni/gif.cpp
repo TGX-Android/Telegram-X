@@ -67,6 +67,12 @@ extern "C" {
 // Smaller blocks are never refused: FFmpeg doesn't check them all
 #define MIN_REFUSED_BLOCK (64 * 1024)
 #define BITMAP_TARGET_FORMAT AV_PIX_FMT_RGBA
+// The asm of swscale, built only for x86_64, stores 16 pixels at a time, also past a row's end
+#if defined(__x86_64__)
+#define SCALE_BLOCK_PIXELS 16
+#else
+#define SCALE_BLOCK_PIXELS 1
+#endif
 // Changed with each update that affects cache contents
 // Updates: tlottie, frame-0-fix
 #define LOTTIE_CACHE_MAGIC 0xf0ebaef5
@@ -453,6 +459,7 @@ struct VideoInfo {
       scale_ctx = nullptr;
     }
     sws_freeContext(frame_scale_ctx);
+    free(scaleBuffer);
     if (packet != nullptr) {
       av_packet_free(&packet);
       packet = nullptr;
@@ -471,6 +478,8 @@ struct VideoInfo {
   SwsContext *frame_scale_ctx = nullptr;
   int frameScaleWidth = -1, frameScaleHeight = -1;
   AVPixelFormat frameScaleFormat = AV_PIX_FMT_NONE;
+  uint8_t *scaleBuffer = nullptr;
+  size_t scaleBufferSize = 0;
   AVFrame *frame = nullptr;
   int srcWidth = -1, srcHeight = -1;
   int maxSide = MAX_ANIMATION_SIDE;
@@ -799,12 +808,35 @@ JNI_FUNC(jboolean, isVideoBroken, jlong ptr) {
   }
 }
 
-static bool scaleFrame (SwsContext *context, const AVFrame *frame, void *pixels,
+static bool scaleFrame (VideoInfo *info, SwsContext *context, const AVFrame *frame, void *pixels,
                         const AndroidBitmapInfo &bitmapInfo) {
-  uint8_t *const dst[] = {(uint8_t *) pixels};
-  const int dstStride[] = {(int) bitmapInfo.stride};
+  const int width = (int) bitmapInfo.width;
+  const int height = (int) bitmapInfo.height;
+  const int stride = (int) bitmapInfo.stride;
+  uint8_t *dst[] = {(uint8_t *) pixels};
+  int dstStride[] = {stride};
+  const int blockStride = FFALIGN(width, SCALE_BLOCK_PIXELS) * 4;
+  if (stride < blockStride) {
+    const size_t size = (size_t) blockStride * height;
+    if (info->scaleBufferSize < size) {
+      free(info->scaleBuffer);
+      info->scaleBuffer = (uint8_t *) calloc(size, 1);
+      info->scaleBufferSize = info->scaleBuffer != nullptr ? size : 0;
+    }
+    if (info->scaleBuffer == nullptr) {
+      return false;
+    }
+    dst[0] = info->scaleBuffer;
+    dstStride[0] = blockStride;
+  }
   // Errors are negative: the NEON converters of swscale for arm32 give 0 for a whole frame
-  return sws_scale(context, frame->data, frame->linesize, 0, frame->height, dst, dstStride) >= 0;
+  if (sws_scale(context, frame->data, frame->linesize, 0, frame->height, dst, dstStride) < 0) {
+    return false;
+  }
+  if (dst[0] != pixels) {
+    av_image_copy_plane((uint8_t *) pixels, stride, dst[0], dstStride[0], width * 4, height);
+  }
+  return true;
 }
 
 static bool scaleChangedFrame (VideoInfo *info, const AVFrame *frame, void *pixels,
@@ -822,7 +854,7 @@ static bool scaleChangedFrame (VideoInfo *info, const AVFrame *frame, void *pixe
     info->frameScaleFormat = format;
   }
   if (info->frame_scale_ctx == nullptr ||
-      !scaleFrame(info->frame_scale_ctx, frame, pixels, bitmapInfo)) {
+      !scaleFrame(info, info->frame_scale_ctx, frame, pixels, bitmapInfo)) {
     return false;
   }
   const AVPixFmtDescriptor *descriptor = av_pix_fmt_desc_get(format);
@@ -899,7 +931,7 @@ static bool to_android_bitmap (JNIEnv *env, VideoInfo *info, jobject bitmap) {
           frame->height == info->srcHeight && frame->format == info->srcFormat) {
         // TODO: find out why sws_scale doesn't support transparency (AV_PIX_FMT_YUVA420P) properly
         // note: for now, updated libyuv + kYvuI601Constants in I420AlphaToARGBMatrix fixes AV_PIX_FMT_YUVA420P issue - but still needs to be researched
-        drawn = scaleFrame(info->scale_ctx, frame, pixels, bitmapInfo);
+        drawn = scaleFrame(info, info->scale_ctx, frame, pixels, bitmapInfo);
       } else if (info->scale_ctx == nullptr && copyFrame(frame, pixels, bitmapInfo)) {
         drawn = true;
       } else {
