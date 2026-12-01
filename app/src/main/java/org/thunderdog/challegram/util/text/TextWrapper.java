@@ -166,7 +166,7 @@ public class TextWrapper implements ListAnimator.Measurable, Destroyable, Text.T
     return this.maxLines;
   }
 
-  public Text prepare (int maxWidth) {
+  public @Nullable Text prepare (int maxWidth) {
     this.isPortrait = UI.isPortrait();
     return get(maxWidth);
   }
