@@ -505,26 +505,19 @@ extern "C" int __wrap_av_image_check_size (unsigned int width, unsigned int heig
   return __real_av_image_check_size(width, height, logOffset, logContext);
 }
 
-extern "C" int __real_av_image_check_size2 (unsigned int width, unsigned int height,
-                                            int64_t maxPixels, AVPixelFormat format,
-                                            int logOffset, void *logContext);
+extern "C" int __real_avcodec_default_get_buffer2 (AVCodecContext *context, AVFrame *frame,
+                                                   int flags);
 
-extern "C" int __wrap_av_image_check_size2 (unsigned int width, unsigned int height,
-                                            int64_t maxPixels, AVPixelFormat format,
-                                            int logOffset, void *logContext) {
+extern "C" int __wrap_avcodec_default_get_buffer2 (AVCodecContext *context, AVFrame *frame,
+                                                   int flags) {
   // Frames are allocated at the coded size, also in probing, and a pixel of H.264 takes up to 6
   // bytes, so bytes are bounded, at 2 a pixel as of 4:2:2 of 8 bits
-  if (logContext != nullptr &&
-      *static_cast<const AVClass *const *>(logContext) == avcodec_get_class()) {
-    const auto *context = static_cast<const AVCodecContext *>(logContext);
-    if ((context->codec_id == AV_CODEC_ID_H264 || context->codec_id == AV_CODEC_ID_MPEG4) &&
-        av_image_get_buffer_size(context->pix_fmt, std::max((int) width, context->coded_width),
-                                 std::max((int) height, context->coded_height), 1) >
-        maxPixels * 2) {
-      return AVERROR(EINVAL);
-    }
+  if ((context->codec_id == AV_CODEC_ID_H264 || context->codec_id == AV_CODEC_ID_MPEG4) &&
+      av_image_get_buffer_size((AVPixelFormat) frame->format, frame->width, frame->height, 1) >
+      context->max_pixels * 2) {
+    return AVERROR(EINVAL);
   }
-  return __real_av_image_check_size2(width, height, maxPixels, format, logOffset, logContext);
+  return __real_avcodec_default_get_buffer2(context, frame, flags);
 }
 
 int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatContext *fmt_ctx,
