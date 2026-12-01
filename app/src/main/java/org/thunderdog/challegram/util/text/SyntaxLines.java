@@ -145,14 +145,12 @@ public final class SyntaxLines {
     this.codeStart = codeStart;
     this.textSize = codePaint.getTextSize();
     this.typeface = codePaint.getTypeface();
+    final int codeLength = runs[runs.length - 1].end - codeStart;
     // The same tokens are the same code and language
     final boolean canReuse = previous != null && previous.ranges == ranges &&
       previous.codeStart == codeStart && previous.textSize == textSize &&
-      previous.typeface == typeface;
-    // Characters of monospace code have the same advances whatever run they're measured in
-    final boolean isMeasured = canReuse;
-    codeAdvances = canReuse ?
-      previous.codeAdvances : new float[runs[runs.length - 1].end - codeStart];
+      previous.typeface == typeface && previous.codeAdvances.length >= codeLength;
+    codeAdvances = canReuse ? previous.codeAdvances : new float[codeLength];
     // Runs go in the order of the text, so tokens that end before a run aren't looked at again
     int firstToken = 0;
     float[] advances = runAdvances.get();
@@ -195,8 +193,9 @@ public final class SyntaxLines {
       run.pieceEnds = pieceEnds.get();
       run.pieceStyles = pieceStyles.get();
       run.pieceEndX = new float[run.pieceEnds.length];
+      // Characters of monospace code have the same advances whatever run they're measured in.
       // The whole run at once, as measuring each piece from its start takes quadratic time
-      if (!isMeasured) {
+      if (!canReuse || !previous.hasRuns(run.start, run.end)) {
         final int length = run.end - run.start;
         if (advances == null || advances.length < length) {
           advances = new float[length];
@@ -308,6 +307,17 @@ public final class SyntaxLines {
       }
     }
     return null;
+  }
+
+  private boolean hasRuns (int start, int end) {
+    while (start < end) {
+      final Run run = findRun(start);
+      if (run == null) {
+        return false;
+      }
+      start = run.end;
+    }
+    return true;
   }
 
   private static int findPiece (Run run, int index) {
