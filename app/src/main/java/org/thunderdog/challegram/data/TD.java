@@ -2238,12 +2238,14 @@ public class TD {
 
   private static final String KEY_PREFIX_UNIQUE_FILE_ID = "u";
 
-  public static StringBuilder appendFileKey (StringBuilder b, @Nullable TdApi.File file) {
-    // An id of a file belongs to one instance of TDLib: the next one may give it to another file
-    if (file != null && file.remote != null && !StringUtils.isEmpty(file.remote.uniqueId)) {
-      return b.append(KEY_PREFIX_UNIQUE_FILE_ID).append(file.remote.uniqueId);
+  public static boolean appendFileKey (StringBuilder b, @Nullable TdApi.File file) {
+    String uniqueId = file != null && file.remote != null ? file.remote.uniqueId : null;
+    if (StringUtils.isEmpty(uniqueId)) {
+      b.append(Td.getId(file));
+      return true;
     }
-    return b.append(Td.getId(file));
+    b.append(KEY_PREFIX_UNIQUE_FILE_ID).append(uniqueId);
+    return false;
   }
 
   public static boolean isFileLoaded (TdApi.DiceStickers stickers) {

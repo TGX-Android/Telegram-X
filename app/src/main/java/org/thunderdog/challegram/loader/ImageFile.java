@@ -80,6 +80,7 @@ public class ImageFile {
   private int size, blurRadius, scaleType;
   private int flags;
   protected String key;
+  private boolean keyHasFileId;
 
   protected final byte[] bytes;
 
@@ -399,7 +400,7 @@ public class ImageFile {
     b.append("account");
     b.append(accountId());
     b.append('_');
-    TD.appendFileKey(b, file);
+    appendFileKey(b);
     b.append('_');
     b.append(size);
     if ((flags & FLAG_DECODE_SQUARE) != 0) {
@@ -409,6 +410,17 @@ public class ImageFile {
       b.append("_sw");
     }
     return b;
+  }
+
+  protected final StringBuilder appendFileKey (StringBuilder b) {
+    keyHasFileId = TD.appendFileKey(b, file);
+    return b;
+  }
+
+  public final boolean isKeyOfInstance () {
+    // The key, once built, tells whether it has the id of the file
+    toString();
+    return keyHasFileId;
   }
 
   protected String buildImageKey () {

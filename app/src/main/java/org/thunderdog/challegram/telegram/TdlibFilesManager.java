@@ -386,7 +386,9 @@ public class TdlibFilesManager implements GlobalConnectionListener {
   private final HashSet<String> manuallyCancelledFiles;
 
   private static String toCancelledFileKey (TdApi.File file) {
-    return TD.appendFileKey(new StringBuilder(), file).toString();
+    StringBuilder b = new StringBuilder();
+    TD.appendFileKey(b, file);
+    return b.toString();
   }
 
   private void forgetManualCancellation (TdApi.File file) {
@@ -639,6 +641,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
       downloadOperation.addChunk(source, priority, offset, limit);
       synchronized (this) {
         activeDownloadReferences.put(file.id, downloadOperation);
+        checkTdlibReference();
       }
 
       performDownloadRequest(file, downloadOperation);
@@ -661,6 +664,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
       if (operation.isEmpty()) {
         synchronized (this) {
           activeDownloadReferences.removeAt(index);
+          checkTdlibReference();
           if (operation.cancelOnRemoval) {
             if (BuildConfig.DEBUG) {
               Log.w("downloadFile#%d cancel", file.id);
@@ -762,6 +766,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     int pendingOperation = pendingOperations.get(fileId);
     if (pendingOperation == OPERATION_NONE) {
       pendingOperations.put(fileId, OPERATION_DOWNLOAD);
+      checkTdlibReference();
       notifyFileState(fileId, STATE_IN_PROGRESS, null);
       if (!Config.DEBUG_DISABLE_DOWNLOAD) {
         if (handler != null) {
@@ -792,8 +797,42 @@ public class TdlibFilesManager implements GlobalConnectionListener {
   }
 
   private void removePendingOperation (int fileId) {
-    pendingOperations.delete(fileId);
-    pendingFiles.remove(fileId);
+    synchronized (this) {
+      pendingOperations.delete(fileId);
+      pendingFiles.remove(fileId);
+      checkTdlibReference();
+    }
+  }
+
+  void onInstanceClosed () {
+    synchronized (this) {
+      int[] fileIds = new int[pendingOperations.size()];
+      for (int i = 0; i < fileIds.length; i++) {
+        fileIds[i] = pendingOperations.keyAt(i);
+      }
+      pendingOperations.clear();
+      pendingFiles.clear();
+      checkTdlibReference();
+      for (int fileId : fileIds) {
+        notifyFileState(fileId, STATE_PAUSED, null);
+      }
+    }
+  }
+
+  private boolean holdsTdlib;
+
+  private void checkTdlibReference () {
+    synchronized (this) {
+      boolean holds = pendingOperations.size() > 0 || activeDownloadReferences.size() > 0;
+      if (holdsTdlib != holds) {
+        holdsTdlib = holds;
+        if (holds) {
+          tdlib.incrementFileReferenceCount();
+        } else {
+          tdlib.decrementFileReferenceCount();
+        }
+      }
+    }
   }
 
   // Download for whatever reason
@@ -903,6 +942,7 @@ public class TdlibFilesManager implements GlobalConnectionListener {
         }
       } else if (update.file.local.isDownloadingActive) {
         pendingOperations.put(update.file.id, OPERATION_DOWNLOAD);
+        checkTdlibReference();
         notifyFileState(update.file.id, STATE_IN_PROGRESS, null);
       }
 

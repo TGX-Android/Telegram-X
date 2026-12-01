@@ -410,6 +410,7 @@ public class GifFile {
   }
 
   private String key;
+  private boolean keyHasFileId;
 
   @Override
   public int hashCode () {
@@ -419,7 +420,7 @@ public class GifFile {
   protected final StringBuilder makeCommonKey (StringBuilder b) {
     b.append(tdlib != null ? tdlib.id() : TdlibAccount.NO_ID);
     b.append('_');
-    TD.appendFileKey(b, file);
+    keyHasFileId = TD.appendFileKey(b, file);
     if (flags != 0) {
       b.append(',').append(flags);
     }
@@ -442,6 +443,12 @@ public class GifFile {
 
   protected String makeGifKey () {
     return makeCommonKey(new StringBuilder()).toString();
+  }
+
+  public final boolean isKeyOfInstance () {
+    // The key, once built, tells whether it has the id of the file
+    toString();
+    return keyHasFileId;
   }
 
   @Override

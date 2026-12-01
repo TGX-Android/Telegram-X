@@ -231,11 +231,15 @@ public class TdlibNotificationUtils {
     final @ThemeId int themeId = tdlib.settings().globalTheme();
     final int color = Theme.toColorInt(accentColor.getPrimaryComplexColor(), themeId);
     final int lettersColor = Theme.toColorInt(accentColor.getPrimaryContentComplexColor(), themeId);
-    final String key = fileLoaded ?
-      TD.appendFileKey(new StringBuilder("avatar_"), rawFile).append('_').append(size)
-        .append('_').append(color).toString() :
-      "letters_" + letters.text + "_" + letters.needFakeBold + "_" + size + "_" + color + "_" +
-        lettersColor;
+    final String key;
+    if (fileLoaded) {
+      StringBuilder b = new StringBuilder("avatar_");
+      TD.appendFileKey(b, rawFile);
+      key = b.append('_').append(size).append('_').append(color).toString();
+    } else {
+      key = "letters_" + letters.text + "_" + letters.needFakeBold + "_" + size + "_" + color +
+        "_" + lettersColor;
+    }
     Bitmap bitmap = cachedIcon(tdlib, chatId, key);
     if (bitmap != null) {
       return bitmap;

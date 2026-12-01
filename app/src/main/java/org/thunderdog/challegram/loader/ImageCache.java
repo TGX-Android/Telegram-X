@@ -25,6 +25,7 @@ import androidx.annotation.Nullable;
 
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.U;
+import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.AppContext;
 
@@ -137,6 +138,15 @@ public class ImageCache {
     return counters;
   }
 
+  private final HashMap<String, Tdlib> instanceHolders = new HashMap<>();
+
+  private void releaseInstance (String key) {
+    Tdlib tdlib = instanceHolders.remove(key);
+    if (tdlib != null) {
+      tdlib.decrementFileReferenceCount();
+    }
+  }
+
   public void addReference (ImageFile file, Bitmap bitmap) {
     if (file != null && bitmap != null) {
       synchronized (counters) {
@@ -146,6 +156,11 @@ public class ImageCache {
           count.incrementAndGet();
         } else {
           counters.put(key, count = new AtomicInteger(1));
+          Tdlib tdlib = file.isKeyOfInstance() ? file.tdlib() : null;
+          if (tdlib != null) {
+            instanceHolders.put(key, tdlib);
+            tdlib.incrementFileReferenceCount();
+          }
         }
         if (Log.isEnabled(Log.TAG_IMAGE_LOADER)) {
           Log.v(Log.TAG_IMAGE_LOADER, "#%s: reference++: %d", key, count.get());
@@ -173,6 +188,7 @@ public class ImageCache {
           }
           if (result == 0) {
             counters.remove(key);
+            releaseInstance(key);
             if (!hasInMemcache(key)) {
               recycleUnreferenced(key, bitmap);
             }
@@ -240,6 +256,10 @@ public class ImageCache {
     synchronized (counters) {
       if (withMemcache) {
         counters.clear();
+        for (Tdlib tdlib : instanceHolders.values()) {
+          tdlib.decrementFileReferenceCount();
+        }
+        instanceHolders.clear();
       }
     }
     if (withMemcache) {

@@ -45,7 +45,7 @@ public class ImageApicFile extends ImageFile {
   @Override
   protected String buildImageKey () {
     StringBuilder b = new StringBuilder().append(accountId()).append("_apic_");
-    return TD.appendFileKey(b, file).append('_').append(message.chatId).append('_')
+    return appendFileKey(b).append('_').append(message.chatId).append('_')
       .append(message.id).toString();
   }
 }

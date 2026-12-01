@@ -191,6 +191,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       return;
     }
 
+    setHoldsTdlib(true);
     if (this.file instanceof GifFileRemote) {
       this.file.tdlib().client().send(new TdApi.GetRemoteFile(file.remote.id, new TdApi.FileTypeAnimation()), remoteFileHandler);
     } else {
@@ -211,6 +212,24 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
         flags &= ~FLAG_LOADING_FILE;
       } else {
         thread.onDestroy(this);
+      }
+    }
+    setHoldsTdlib(false);
+  }
+
+  private boolean holdsTdlib;
+
+  private void setHoldsTdlib (boolean holds) {
+    Tdlib tdlib = file.tdlib();
+    synchronized (this) {
+      if (tdlib == null || holdsTdlib == holds) {
+        return;
+      }
+      holdsTdlib = holds;
+      if (holds) {
+        tdlib.incrementFileReferenceCount();
+      } else {
+        tdlib.decrementFileReferenceCount();
       }
     }
   }
@@ -236,6 +255,9 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   public void onLoad (TdApi.File file) {
     synchronized (this) {
       flags &= ~FLAG_LOADING_FILE;
+    }
+    if (!isCancelled()) {
+      setHoldsTdlib(this.file.isKeyOfInstance());
     }
 
     TdApi.File localFile = this.file.getFile();
