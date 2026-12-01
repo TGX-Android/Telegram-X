@@ -49,8 +49,8 @@ public class SvgRender {
       xr.setContentHandler(handler);
       xr.parse(new InputSource(new StringReader(rawData)));
       return handler.outBitmap;
-    } catch (Exception e) {
-      Log.e(e);
+    } catch (Throwable t) {
+      Log.e(t);
       return null;
     }
   }
@@ -105,6 +105,9 @@ public class SvgRender {
           // 0 0 1125 2436
           final float viewBoxWidth = Float.parseFloat(viewBox[2]);
           final float viewBoxHeight = Float.parseFloat(viewBox[3]);
+          if (!(viewBoxWidth > 0f && viewBoxHeight > 0f)) {
+            throw new SvgException();
+          }
 
           float scale = Math.min(1f, Math.min((float) imageSizeLimit / viewBoxWidth, (float) imageSizeLimit / viewBoxHeight));
 
