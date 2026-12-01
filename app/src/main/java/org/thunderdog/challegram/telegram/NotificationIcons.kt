@@ -13,9 +13,16 @@ import org.thunderdog.challegram.tool.UI
 class NotificationIcons(maxSize: Int) : ThemeChangeListener {
   private val icons = object : LruCache<String, Bitmap>(maxSize) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+
+    override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
+      if (evicted) {
+        instanceKeys.remove(key)
+      }
+    }
   }
 
   private val usedIcons = HashMap<String, MutableSet<String>>()
+  private val instanceKeys = HashSet<String>()
   private var isListeningTheme = false
 
   private fun ownerOf(accountId: Int, chatId: Long): String = "$accountId:$chatId"
@@ -28,16 +35,33 @@ class NotificationIcons(maxSize: Int) : ThemeChangeListener {
   }
 
   @Synchronized
-  fun put(accountId: Int, chatId: Long, key: String, icon: Bitmap): Bitmap {
+  fun put(
+    accountId: Int,
+    chatId: Long,
+    key: String,
+    isKeyOfInstance: Boolean,
+    icon: Bitmap
+  ): Bitmap {
     if (!isListeningTheme) {
       isListeningTheme = true
       UI.post { ThemeManager.instance().addThemeListener(this) }
     }
     val copy = icon.copy(Bitmap.Config.ARGB_8888, false) ?: return icon
     icon.recycle()
+    if (isKeyOfInstance) {
+      instanceKeys.add("$accountId:$key")
+    }
     icons.put("$accountId:$key", copy)
     usedIcons.getOrPut(ownerOf(accountId, chatId)) { HashSet() }.add(key)
     return copy
+  }
+
+  @Synchronized
+  fun releaseInstance(accountId: Int) {
+    val prefix = "$accountId:"
+    val keys = instanceKeys.filter { it.startsWith(prefix) }
+    keys.forEach { icons.remove(it) }
+    instanceKeys.removeAll(keys)
   }
 
   @Synchronized
@@ -68,6 +92,7 @@ class NotificationIcons(maxSize: Int) : ThemeChangeListener {
     retainChats(accountId, emptySet())
   }
 
+  @Synchronized
   fun clear() {
     icons.evictAll()
   }

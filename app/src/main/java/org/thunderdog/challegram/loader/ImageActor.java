@@ -123,7 +123,7 @@ public class ImageActor implements ImageReader.Listener, AudioController.ApicLis
           Log.e("Failed to generate palette", t);
         }
       }
-      if (file.shouldBeCached()) {
+      if (file.shouldBeCached() && !(isCancelled && file.isKeyOfInstance())) {
         ImageCache.instance().putBitmap(file, result);
       } else if (isCancelled) {
         Log.i(Log.TAG_IMAGE_LOADER, "#%s: recycling bitmap because associated actor is canceled and image should not be cached", file.toString());

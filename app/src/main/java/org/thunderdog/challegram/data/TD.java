@@ -2248,6 +2248,10 @@ public class TD {
     return false;
   }
 
+  public static boolean isFileKeyOfInstance (String fileKey) {
+    return !fileKey.startsWith(KEY_PREFIX_UNIQUE_FILE_ID);
+  }
+
   public static boolean isFileLoaded (TdApi.DiceStickers stickers) {
     if (stickers != null) {
       switch (stickers.getConstructor()) {
