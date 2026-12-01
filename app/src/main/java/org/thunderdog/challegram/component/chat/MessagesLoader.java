@@ -158,7 +158,7 @@ public class MessagesLoader implements Client.ResultHandler {
     this.viewport = tdlib.messageViewer().createViewport(messageSource, manager.controller());
   }
 
-  private void recycleMessageViewer () {
+  void recycleMessageViewer () {
     if (viewport != null) {
       viewport.performDestroy();
       viewport = null;

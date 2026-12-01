@@ -18,6 +18,7 @@ package org.thunderdog.challegram.widget;
 import android.content.Context;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
@@ -57,8 +58,24 @@ public class KeyboardFrameLayout extends FrameLayoutFix implements ViewTreeObser
     this.parentViewForAttachedMode = parentViewForAttachedMode;
     this.parentViewForDetachedMode = parentViewForDetachedMode;
 
-    parentViewForFreezeRender.getViewTreeObserver().addOnPreDrawListener(this);
+    parentViewForFreezeRender.addOnAttachStateChangeListener(freezeRenderAttachListener);
+    if (parentViewForFreezeRender.getWindowToken() != null) {
+      parentViewForFreezeRender.getViewTreeObserver().addOnPreDrawListener(this);
+    }
   }
+
+  private final View.OnAttachStateChangeListener freezeRenderAttachListener =
+    new View.OnAttachStateChangeListener() {
+      @Override
+      public void onViewAttachedToWindow (@NonNull View view) {
+        view.getViewTreeObserver().addOnPreDrawListener(KeyboardFrameLayout.this);
+      }
+
+      @Override
+      public void onViewDetachedFromWindow (@NonNull View view) {
+        view.getViewTreeObserver().removeOnPreDrawListener(KeyboardFrameLayout.this);
+      }
+    };
 
   public void useHideByDetachView () {
     this.flags = BitwiseUtils.setFlag(flags, FLAG_HIDE_BY_DETACH_VIEW, true);
