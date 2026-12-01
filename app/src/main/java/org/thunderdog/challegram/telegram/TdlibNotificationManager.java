@@ -76,7 +76,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
 import me.vkryl.core.BitwiseUtils;
-import me.vkryl.core.FileUtils;
 import me.vkryl.core.ObjectUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.RunnableData;
@@ -1170,15 +1169,8 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
       if (isCopiedSoundUri(uri)) {
         return uri;
       }
-      String filePath = U.tryResolveFilePath(uri);
-      boolean fileAccessible = false;
-      if (filePath != null && !filePath.equals(uri.toString())) {
-        try {
-          File file = new File(filePath);
-          if (file.exists() && file.length() > 0) {
-            fileAccessible = true;
-          }
-        } catch (Throwable ignored) {}
+      if (U.resolveSharedFilePath(uri) == null) {
+        return null;
       }
       if (allowCopy) {
         File outputFile;
@@ -1188,13 +1180,17 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
           if (outputFile.exists() && !outputFile.delete())
             return null;
         } else {
-          String name = U.getRingtoneName(uri, "other.ogg");
+          String name = U.getSecureFileName(U.getRingtoneName(uri, "other.ogg"));
+          if (StringUtils.isEmpty(name)) {
+            name = "other.ogg";
+          }
           String fileExtension = U.getExtension(name);
           String fileName = fileExtension != null ? name.substring(0, name.length() - fileExtension.length() - 1) : name;
           outputFile = U.newFile(U.getRingtonesDir(), fileName, fileExtension);
         }
 
-        if ((fileAccessible && FileUtils.copy(new File(filePath), outputFile)) || U.copyFile(AppContext.get(), uri, outputFile)) {
+        // By the provider, which reads only what it may: a path it names may change meanwhile
+        if (U.copyFile(AppContext.get(), uri, outputFile)) {
           return FileProvider.getUriForFile(AppContext.get(), Config.FILE_PROVIDER_AUTHORITY, outputFile);
         }
       }
