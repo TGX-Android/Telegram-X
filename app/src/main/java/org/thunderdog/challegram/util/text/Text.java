@@ -2421,7 +2421,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   ) {
     // A word of a right-to-left paragraph may come in parts of different runs, e.g. "@" and "name",
     // and a line breaks between them only where UAX #14 allows
-    if (out.isEmpty()) {
+    if (out.isEmpty() || start == 0) {
       return false;
     }
     TextPart previous = out.get(out.size() - 1);
