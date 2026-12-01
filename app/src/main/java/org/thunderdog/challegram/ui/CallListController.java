@@ -908,12 +908,14 @@ public class CallListController extends RecyclerViewController<Void> implements
 
   @Override
   public void onDateChanged () {
-    buildSections();
+    if (messages != null) {
+      buildSections();
+    }
   }
 
   @Override
   public void onTimeFormatChanged () {
-    buildSections();
+    onDateChanged();
   }
 
   @Override
