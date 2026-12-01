@@ -509,12 +509,8 @@ public class InlineSearchContext implements LocationHelper.LocationChangeListene
 
   private void processInlineQueryOrOther (final String username, final String inlineQuery, final int cursorPosition) {
     if (lastInlineUsername == null || !lastInlineUsername.toLowerCase(Locale.ROOT).equals(username.toLowerCase(Locale.ROOT))) {
+      clearInlineMode();
       lastInlineUsername = username;
-
-      if (inlineBotHandler != null) {
-        inlineBotHandler.cancel();
-        inlineBotHandler = null;
-      }
 
       TdApi.User user = tdlib.cache().searchUser(username);
 
