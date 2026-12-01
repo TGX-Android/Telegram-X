@@ -650,7 +650,10 @@ public class InlineSearchContext implements LocationHelper.LocationChangeListene
     }
 
     if (currentText.equals(arg)) {
-      searchInlineResults(Td.primaryUsername(inlineBot), inlineQuery, savedLocation, false);
+      final boolean useSavedLocation = errorCode == LocationHelper.ERROR_CODE_TIMEOUT ||
+        errorCode == LocationHelper.ERROR_CODE_UNKNOWN;
+      searchInlineResults(Td.primaryUsername(inlineBot), inlineQuery,
+        useSavedLocation ? savedLocation : null, false);
     }
   }
 
