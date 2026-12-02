@@ -308,7 +308,7 @@ target_link_libraries(${NATIVE_LIB}
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,--wrap=vp9_alloc_context_buffers"
   "-Wl,--wrap=av_image_check_size" "-Wl,--wrap=avcodec_default_get_buffer2"
   "-Wl,--wrap=avcodec_open2" "-Wl,--wrap=avcodec_send_packet" "-Wl,--wrap=avcodec_receive_frame"
-  "-Wl,--wrap=avcodec_flush_buffers")
+  "-Wl,--wrap=avcodec_flush_buffers" "-Wl,--wrap=av_encryption_init_info_get_side_data")
 
 target_link_options(${NATIVE_LIB} PRIVATE
   "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections,--icf=safe>"

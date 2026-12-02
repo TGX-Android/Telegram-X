@@ -29,6 +29,7 @@
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/cpu.h>
+#include <libavutil/encryption_info.h>
 #include <libavutil/eval.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
@@ -64,8 +65,11 @@ extern "C" {
 #define MAX_ANIMATION_STREAMS 16
 // Indexes of ~500K samples of MP4
 #define MAX_DECODER_MEMORY ((int64_t) 32 * 1024 * 1024)
-// Smaller blocks are never refused: FFmpeg doesn't check them all
+// Smaller blocks are refused only past a margin over the limit, outside codec calls: FFmpeg
+// doesn't check them all
 #define MIN_REFUSED_BLOCK (64 * 1024)
+// Valid files take ~1 MB in small blocks, and a few bytes of MP4 give thousands of them
+#define SMALL_BLOCKS_MARGIN ((int64_t) 8 * 1024 * 1024)
 #define BITMAP_TARGET_FORMAT AV_PIX_FMT_RGBA
 // The asm of swscale, built only for x86_64, stores 16 pixels at a time, also past a row's end
 #if defined(__x86_64__)
@@ -81,13 +85,25 @@ extern "C" {
 // Blocks of the decoder's thread: all outside codec calls, and those of av_realloc in them
 struct DecoderMemory {
   std::atomic<int64_t> used{0};
+  // A small block was refused, which FFmpeg may have left unchecked, e.g. an option of codecs: then
+  // nothing but codec calls gets blocks, and no codec opens
+  std::atomic<bool> exhausted{false};
   // The decoder and its blocks not freed yet
   std::atomic<int> references{1};
 
-  bool take (int64_t bytes, int64_t blockSize) {
+  bool take (int64_t bytes, int64_t blockSize, bool inCodecCall) {
+    const bool isSmall = blockSize < MIN_REFUSED_BLOCK;
+    if (isSmall && inCodecCall) {
+      used += bytes;
+      return true;
+    }
+    const int64_t maxUsed = MAX_DECODER_MEMORY + (isSmall ? SMALL_BLOCKS_MARGIN : 0);
     int64_t current = used.load();
     do {
-      if (blockSize >= MIN_REFUSED_BLOCK && bytes > MAX_DECODER_MEMORY - current) {
+      if (exhausted || bytes > maxUsed - current) {
+        if (isSmall) {
+          exhausted = true;
+        }
         return false;
       }
     } while (!used.compare_exchange_weak(current, current + bytes));
@@ -219,7 +235,7 @@ extern "C" void *tgx_ff_malloc (size_t size) {
   }
   const size_t blockSize = size + FFMPEG_ALIGNMENT;
   DecoderMemory *memory = codecCalls == 0 ? checkedDecodedMemory() : nullptr;
-  if (memory != nullptr && !memory->take((int64_t) blockSize, (int64_t) blockSize)) {
+  if (memory != nullptr && !memory->take((int64_t) blockSize, (int64_t) blockSize, false)) {
     return nullptr;
   }
 #if __ANDROID_API__ >= 17
@@ -247,10 +263,13 @@ extern "C" void *tgx_ff_realloc (void *block, size_t size) {
     return nullptr;
   }
   const BlockHeader header = block != nullptr ? readBlockHeader(block) : BlockHeader {};
-  DecoderMemory *memory = header.memory != nullptr ? header.memory : checkedDecodedMemory();
+  DecoderMemory *const decoded = checkedDecodedMemory();
+  DecoderMemory *memory = header.memory != nullptr ? header.memory : decoded;
   const int64_t blockSize = (int64_t) (size + FFMPEG_ALIGNMENT);
   const int64_t more = blockSize - (header.memory != nullptr ? header.size : 0);
-  if (memory != nullptr && more > 0 && !memory->take(more, blockSize)) {
+  // Also on the threads of codecs, which have no decoder of their own
+  const bool inCodecCall = codecCalls != 0 || memory != decoded;
+  if (memory != nullptr && more > 0 && !memory->take(more, blockSize, inCodecCall)) {
     return nullptr;
   }
   uint8_t *previous = block != nullptr ? static_cast<uint8_t *>(block) - FFMPEG_ALIGNMENT : nullptr;
@@ -314,8 +333,22 @@ class InCodecCall {
 
 extern "C" int __wrap_avcodec_open2 (AVCodecContext *context, const AVCodec *codec,
                                      AVDictionary **options) {
+  const DecoderMemory *memory = checkedDecodedMemory();
+  if (memory != nullptr && memory->exhausted) {
+    return AVERROR(ENOMEM);
+  }
   InCodecCall call;
   return __real_avcodec_open2(context, codec, options);
+}
+
+extern "C" AVEncryptionInitInfo *__real_av_encryption_init_info_get_side_data (
+  const uint8_t *sideData, size_t sideDataSize);
+
+extern "C" AVEncryptionInitInfo *__wrap_av_encryption_init_info_get_side_data (
+  const uint8_t *sideData, size_t sideDataSize) {
+  // It reads through NULL when a block of its copy is refused, so it's given them as codecs are
+  InCodecCall call;
+  return __real_av_encryption_init_info_get_side_data(sideData, sideDataSize);
 }
 
 extern "C" int __wrap_avcodec_send_packet (AVCodecContext *context, const AVPacket *packet) {
