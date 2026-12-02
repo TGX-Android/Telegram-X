@@ -80,7 +80,7 @@ public class PushProcessor {
   public void processPush (long pushId, String payload, long sentTime, int ttl) {
     boolean wasReceivingPushMessages = Settings.instance().isReceivingPushMessages();
     Settings.instance().trackPushMessageReceived(sentTime, System.currentTimeMillis(), ttl);
-    if (!wasReceivingPushMessages) {
+    if (wasReceivingPushMessages != Settings.instance().isReceivingPushMessages()) {
       SyncHelper.updatePeriodicSync(context);
     }
 

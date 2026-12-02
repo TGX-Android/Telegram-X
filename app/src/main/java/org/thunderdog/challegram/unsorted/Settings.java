@@ -7443,7 +7443,8 @@ public class Settings {
   public boolean isReceivingPushMessages () {
     long receivedTime = getLastReceivedPushMessageReceivedTime();
     long now = System.currentTimeMillis();
-    return receivedTime <= now && now - receivedTime < TimeUnit.DAYS.toMillis(1);
+    return receivedTime <= now && now - receivedTime < TimeUnit.DAYS.toMillis(1) &&
+      !TdlibManager.hasPushErrors();
   }
 
   public interface PushStatsListener {
