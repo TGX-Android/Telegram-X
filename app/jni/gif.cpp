@@ -65,6 +65,11 @@ extern "C" {
 #define MAX_ANIMATION_STREAMS 16
 // Indexes of ~500K samples of MP4
 #define MAX_DECODER_MEMORY ((int64_t) 32 * 1024 * 1024)
+// Pictures that codecs keep besides one for each frame thread: H.264 up to 16 for references and
+// reordering, one being decoded and one output
+#define MAX_CODEC_PICTURES (16 + 2)
+// A budget whatever the file says: the largest frames with the most references take more
+#define MAX_CODEC_MEMORY ((int64_t) 512 * 1024 * 1024)
 // Smaller blocks are refused only past a margin over the limit, outside codec calls: FFmpeg
 // doesn't check them all
 #define MIN_REFUSED_BLOCK (64 * 1024)
@@ -84,6 +89,10 @@ extern "C" {
 
 // Blocks of the decoder's thread: all outside codec calls, and those of av_realloc in them
 struct DecoderMemory {
+  const int64_t limit;
+  // Blocks of av_malloc in codec calls, also on the threads of codecs: never refused, but no frames
+  // are given above its limit
+  DecoderMemory *const codecs;
   std::atomic<int64_t> used{0};
   // A small block was refused, which FFmpeg may have left unchecked, e.g. an option of codecs: then
   // nothing but codec calls gets blocks, and no codec opens
@@ -91,13 +100,16 @@ struct DecoderMemory {
   // The decoder and its blocks not freed yet
   std::atomic<int> references{1};
 
+  explicit DecoderMemory (int64_t limit, DecoderMemory *codecs = nullptr) :
+    limit(limit), codecs(codecs) { }
+
   bool take (int64_t bytes, int64_t blockSize, bool inCodecCall) {
     const bool isSmall = blockSize < MIN_REFUSED_BLOCK;
     if (isSmall && inCodecCall) {
       used += bytes;
       return true;
     }
-    const int64_t maxUsed = MAX_DECODER_MEMORY + (isSmall ? SMALL_BLOCKS_MARGIN : 0);
+    const int64_t maxUsed = limit + (isSmall ? SMALL_BLOCKS_MARGIN : 0);
     int64_t current = used.load();
     do {
       if (exhausted || bytes > maxUsed - current) {
@@ -112,6 +124,9 @@ struct DecoderMemory {
 
   void release () {
     if (references.fetch_sub(1) == 1) {
+      if (codecs != nullptr) {
+        codecs->release();
+      }
       delete this;
     }
   }
@@ -234,8 +249,12 @@ extern "C" void *tgx_ff_malloc (size_t size) {
     return nullptr;
   }
   const size_t blockSize = size + FFMPEG_ALIGNMENT;
-  DecoderMemory *memory = codecCalls == 0 ? checkedDecodedMemory() : nullptr;
-  if (memory != nullptr && !memory->take((int64_t) blockSize, (int64_t) blockSize, false)) {
+  DecoderMemory *memory = checkedDecodedMemory();
+  if (memory != nullptr && codecCalls != 0) {
+    memory = memory->codecs;
+    memory->used += (int64_t) blockSize;
+  } else if (memory != nullptr &&
+             !memory->take((int64_t) blockSize, (int64_t) blockSize, false)) {
     return nullptr;
   }
 #if __ANDROID_API__ >= 17
@@ -267,7 +286,7 @@ extern "C" void *tgx_ff_realloc (void *block, size_t size) {
   DecoderMemory *memory = header.memory != nullptr ? header.memory : decoded;
   const int64_t blockSize = (int64_t) (size + FFMPEG_ALIGNMENT);
   const int64_t more = blockSize - (header.memory != nullptr ? header.size : 0);
-  // Also on the threads of codecs, which have no decoder of their own
+  // Blocks of codecs, and threads of codecs before their first frame
   const bool inCodecCall = codecCalls != 0 || memory != decoded;
   if (memory != nullptr && more > 0 && !memory->take(more, blockSize, inCodecCall)) {
     return nullptr;
@@ -331,11 +350,29 @@ class InCodecCall {
   InCodecCall &operator= (const InCodecCall &) = delete;
 };
 
+static int getLimitedBuffer (AVCodecContext *context, AVFrame *frame, int flags) {
+  auto *memory = static_cast<DecoderMemory *>(context->opaque);
+  if (checkedDecodedMemory() == nullptr && (context->active_thread_type & FF_THREAD_FRAME) != 0) {
+    // A thread of the codec, which allocates frames and their tables for as long as it runs
+    decodedMemory = memory;
+    decodedMemoryCheck = decoderMemoryCheck(memory);
+    codecCalls = 1;
+  }
+  if (memory->codecs->used >= memory->codecs->limit) {
+    return AVERROR(ENOMEM);
+  }
+  return avcodec_default_get_buffer2(context, frame, flags);
+}
+
 extern "C" int __wrap_avcodec_open2 (AVCodecContext *context, const AVCodec *codec,
                                      AVDictionary **options) {
-  const DecoderMemory *memory = checkedDecodedMemory();
-  if (memory != nullptr && memory->exhausted) {
-    return AVERROR(ENOMEM);
+  DecoderMemory *memory = checkedDecodedMemory();
+  if (memory != nullptr) {
+    if (memory->exhausted) {
+      return AVERROR(ENOMEM);
+    }
+    context->opaque = memory;
+    context->get_buffer2 = getLimitedBuffer;
   }
   InCodecCall call;
   return __real_avcodec_open2(context, codec, options);
@@ -469,7 +506,8 @@ struct VideoInfo {
 
   const std::string path;
 
-  VideoInfo (const std::string &path) : path(path) { }
+  VideoInfo (const std::string &path, int64_t codecMemory) :
+    path(path), memory(new DecoderMemory(MAX_DECODER_MEMORY, new DecoderMemory(codecMemory))) { }
 
   ~VideoInfo () {
     if (video_dec_ctx) {
@@ -502,7 +540,7 @@ struct VideoInfo {
     memory->release();
   }
 
-  DecoderMemory *const memory = new DecoderMemory();
+  DecoderMemory *const memory;
   AVFormatContext *fmt_ctx = nullptr;
   int video_stream_idx = -1;
   AVStream *video_stream = nullptr;
@@ -562,6 +600,10 @@ extern "C" int __wrap_avcodec_default_get_buffer2 (AVCodecContext *context, AVFr
   return __real_avcodec_default_get_buffer2(context, frame, flags);
 }
 
+static int decoderThreadCount () {
+  return std::max(1, std::min(av_cpu_count(), MAX_DECODER_THREADS));
+}
+
 int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatContext *fmt_ctx,
                         enum AVMediaType type, int maxSide, int64_t maxPixels,
                         const char *codecs) {
@@ -603,7 +645,7 @@ int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatConte
 
     auto context = *dec_ctx;
     context->max_pixels = maxPixels;
-    context->thread_count = std::max(1, std::min(av_cpu_count(), MAX_DECODER_THREADS));
+    context->thread_count = decoderThreadCount();
     if (dec->capabilities & AV_CODEC_CAP_FRAME_THREADS) {
       context->thread_type = FF_THREAD_FRAME;
     } else if (dec->capabilities & AV_CODEC_CAP_SLICE_THREADS) {
@@ -641,8 +683,13 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
   // Decoders align frames to blocks of up to 64 pixels
   const int64_t maxPixels = (int64_t) FFALIGN(maxSide, 64) * FFALIGN(maxSide, 64);
   const char *codecs = maxSourceSize > 0 ? VIDEO_STICKER_CODECS : ANIMATION_CODECS;
+  // Each picture of the largest frame: 2 bytes a pixel, as get_buffer2 allows, and half a byte of
+  // tables of H.264
+  const int64_t codecMemory = std::clamp(
+    (MAX_CODEC_PICTURES + decoderThreadCount()) * maxPixels * 5 / 2,
+    MAX_DECODER_MEMORY, MAX_CODEC_MEMORY);
 
-  VideoInfo *info = new VideoInfo(jni::from_jstring(env, src));
+  VideoInfo *info = new VideoInfo(jni::from_jstring(env, src), codecMemory);
   info->maxSide = maxSide;
   DecodedBy decoded(maxSide, info->memory);
 
