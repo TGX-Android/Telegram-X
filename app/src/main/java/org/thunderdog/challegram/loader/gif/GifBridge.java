@@ -53,7 +53,7 @@ public class GifBridge {
   private final GifThread[] lottieThreads;
 
   private GifBridge () {
-    thread = new GifBridgeThread();
+    thread = new GifBridgeThread(this);
     // TODO: rework to executors
     threads = new GifThread[THREAD_POOL_SIZE];
     for (int i = 0; i < threads.length; i++) {

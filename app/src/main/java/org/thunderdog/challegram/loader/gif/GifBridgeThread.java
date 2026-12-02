@@ -27,8 +27,11 @@ public class GifBridgeThread extends BaseThread {
   private static final int UPDATE_FILE = 3;
   private static final int GIF_LOADED = 4;
 
-  public GifBridgeThread () {
+  private final GifBridge context;
+
+  public GifBridgeThread (GifBridge context) {
     super("GifThread");
+    this.context = context;
   }
 
   public void requestFile (GifFile file, GifWatcherReference reference) {
@@ -79,13 +82,13 @@ public class GifBridgeThread extends BaseThread {
     switch (msg.what) {
       case REQUEST_FILE: {
         Object[] obj = (Object[]) msg.obj;
-        GifBridge.instance().requestFile((GifFile) obj[0], (GifWatcherReference) obj[1]);
+        context.requestFile((GifFile) obj[0], (GifWatcherReference) obj[1]);
         obj[0] = null;
         obj[1] = null;
         break;
       }
       case REMOVE_WATCHER: {
-        GifBridge.instance().removeWatcher((GifWatcherReference) msg.obj);
+        context.removeWatcher((GifWatcherReference) msg.obj);
         break;
       }
       case UPDATE_FILE: {
@@ -101,7 +104,7 @@ public class GifBridgeThread extends BaseThread {
       case GIF_LOADED: {
         Object[] obj = (Object[]) msg.obj;
 
-        GifBridge.instance().onGifLoaded((GifFile) obj[0], (GifState) obj[1]);
+        context.onGifLoaded((GifFile) obj[0], (GifState) obj[1]);
 
         obj[0] = null;
         obj[1] = null;
