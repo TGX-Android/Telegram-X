@@ -29,6 +29,10 @@ public class SyncHelper {
     // SyncWorker.register(accountId);
   }
 
+  public static void updatePeriodicSync (Context context) {
+    Background.instance().post(() -> SyncAdapter.updatePeriodicSync(context));
+  }
+
   public static void cancel (Context context, int accountId) {
     TDLib.Tag.notifications( "SyncHelper.cancel, accountId:%d", accountId);
     // SyncAdapter.cancel(accountId);

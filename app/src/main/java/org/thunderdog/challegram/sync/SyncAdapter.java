@@ -51,6 +51,7 @@ public class SyncAdapter extends AbstractThreadedSyncAdapter {
       } catch (Throwable t) {
         Log.e("Failed to perform sync", t);
       }
+      updatePeriodicSync(getContext());
     }
   }
 
@@ -66,10 +67,26 @@ public class SyncAdapter extends AbstractThreadedSyncAdapter {
       Account account = getAccount(context);
       ContentResolver.setIsSyncable(account, AUTHORITY, 1);
       ContentResolver.setSyncAutomatically(account, AUTHORITY, true);
-      ContentResolver.addPeriodicSync(account, AUTHORITY, Bundle.EMPTY, Settings.instance().getPeriodicSyncFrequencySeconds());
+      addPeriodicSync(account);
     } catch (SecurityException t) {
       Log.e("Cannot register stub account", t);
     }
+  }
+
+  static void updatePeriodicSync (Context context) {
+    try {
+      AccountManager manager = (AccountManager) context.getSystemService(Context.ACCOUNT_SERVICE);
+      for (Account account : manager.getAccountsByType(ACCOUNT_TYPE)) {
+        addPeriodicSync(account);
+      }
+    } catch (SecurityException t) {
+      Log.e("Cannot update periodic sync", t);
+    }
+  }
+
+  private static void addPeriodicSync (Account account) {
+    long frequencySeconds = Settings.instance().getPeriodicSyncFrequencySeconds();
+    ContentResolver.addPeriodicSync(account, AUTHORITY, Bundle.EMPTY, frequencySeconds);
   }
 
   public static boolean isSyncEnabledGlobally () {
