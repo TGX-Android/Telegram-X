@@ -2910,8 +2910,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (view != null && view.getParent() != null) {
           scrollOffsetInPixels = calculateOffsetInPixels(view, message.getExtraPadding());
         }
-        if (readFully && scrollOffsetInPixels == 0) {
-          scrollMessageId = scrollMessageChatId = 0;
+        final View bottomView = manager.findViewByPosition(isBottomSponsored ? 1 : 0);
+        final boolean isAtEnd = bottomView != null && bottomView.getParent() != null &&
+          calculateOffsetInPixels(bottomView, 0) >= 0 && !loader.canLoadBottom();
+        if (isAtEnd && !hasReturnMessage()) {
+          scrollMessageId = scrollMessageChatId = scrollOffsetInPixels = 0;
           scrollMessageOtherIds = null;
         } else if (isBottomSponsored) {
           if (message.isSponsoredMessage()) {
