@@ -108,6 +108,11 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
     }
     this.previewFile = newPreviewFile(tdlib, videoNote);
+    if (isHot() && previewFile != null) {
+      previewFile.setNeedBlur();
+      previewFile.setSize(90);
+      previewFile.setIsPrivate();
+    }
 
     this.mutedVideoFile = new GifFile(tdlib, videoNote.video, GifFile.TYPE_MPEG4);
     this.mutedVideoFile.setIsRoundVideo(msg.chatId, msg.id);
@@ -431,7 +436,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
   @Override
   public void requestGif (GifReceiver receiver) {
-    receiver.requestFile(TD.isFileLoaded(videoNote.video) ? mutedVideoFile : null);
+    receiver.requestFile(TD.isFileLoaded(videoNote.video) && !isHot() ? mutedVideoFile : null);
   }
 
   @Override
