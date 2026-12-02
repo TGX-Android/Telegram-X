@@ -199,7 +199,12 @@ public class UI {
 
   public static void startNotificationService () {
     if (Config.SERVICES_ENABLED) {
-      startService(new Intent(AppContext.get(), NetworkListenerService.class), false, false, null);
+      Intent intent = new Intent(AppContext.get(), NetworkListenerService.class);
+      if (Settings.instance().isReceivingPushMessages()) {
+        AppContext.get().stopService(intent);
+      } else {
+        startService(intent, false, false, null);
+      }
     }
   }
 
