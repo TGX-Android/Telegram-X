@@ -2,7 +2,7 @@
 android-gradle-plugin = "9.5.3"
 
 kotlin = "2.5.0"
-ksp = "2.3.13"
+ksp = "2.3.14"
 desugaring = "2.1.5"
 
 jgit = "7.8.1.202611041320-r"
