@@ -24,7 +24,7 @@ import org.thunderdog.challegram.core.BaseThread;
 public class GifBridgeThread extends BaseThread {
   private static final int REQUEST_FILE = 1;
   private static final int REMOVE_WATCHER = 2;
-  private static final int LOAD_COMPLETE = 3;
+  private static final int UPDATE_FILE = 3;
   private static final int GIF_LOADED = 4;
 
   public GifBridgeThread () {
@@ -39,8 +39,8 @@ public class GifBridgeThread extends BaseThread {
     sendMessage(Message.obtain(getHandler(), REMOVE_WATCHER, reference), 0);
   }
 
-  public void onLoad (GifActor actor, TdApi.File file) {
-    sendMessage(Message.obtain(getHandler(), LOAD_COMPLETE, new Object[] {actor, file}), 0);
+  public void onUpdateFile (GifActor actor, TdApi.File file) {
+    sendMessage(Message.obtain(getHandler(), UPDATE_FILE, new Object[] {actor, file}), 0);
   }
 
   public void onGifLoad (GifFile file, GifState gif) {
@@ -88,10 +88,10 @@ public class GifBridgeThread extends BaseThread {
         GifBridge.instance().removeWatcher((GifWatcherReference) msg.obj);
         break;
       }
-      case LOAD_COMPLETE: {
+      case UPDATE_FILE: {
         Object[] data = (Object[]) msg.obj;
 
-        ((GifActor) data[0]).onLoad((TdApi.File) data[1]);
+        ((GifActor) data[0]).onUpdateFile((TdApi.File) data[1]);
 
         data[0] = null;
         data[1] = null;

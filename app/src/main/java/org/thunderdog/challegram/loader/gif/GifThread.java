@@ -34,7 +34,7 @@ public class GifThread extends BaseThread {
       case START_DECODING: {
         Object[] obj = (Object[]) msg.obj;
 
-        ((GifActor) obj[0]).startDecoding((String) obj[1]);
+        ((GifActor) obj[0]).startDecoding((String) obj[1], msg.arg1);
 
         obj[0] = null;
         obj[1] = null;
@@ -57,8 +57,9 @@ public class GifThread extends BaseThread {
   }
 
   // GifBridge thread
-  public void startDecoding (final GifActor actor, final String path) {
-    sendMessage(Message.obtain(getHandler(), START_DECODING, new Object[] {actor, path}), 0);
+  public void startDecoding (final GifActor actor, final String path, final int start) {
+    Object[] obj = new Object[] {actor, path};
+    sendMessage(Message.obtain(getHandler(), START_DECODING, start, 0, obj), 0);
   }
 
   // GifBridge thread

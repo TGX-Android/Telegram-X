@@ -31,7 +31,6 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import me.vkryl.core.lambda.RunnableData;
-import tgx.td.Td;
 
 public class GifBridge {
   private static GifBridge instance;
@@ -205,55 +204,29 @@ public class GifBridge {
     }
   }
 
-  // TG or HTTP reader thread
-  public boolean onProgress (Tdlib tdlib, TdApi.File file, float progress) {
-    int fileId = file.id;
-    boolean found = false;
-
+  public void onUpdateFile (Tdlib tdlib, TdApi.UpdateFile update) {
+    TdApi.File file = update.file;
     synchronized (records) {
       ArrayList<GifRecord> records = this.fileKeyToRecordList.get(GifFile.toFileKey(tdlib, file));
       if (records != null) {
         for (GifRecord record : records) {
-          if (GifFile.accountId(record.getFile().tdlib()) != GifFile.accountId(tdlib)) {
-            continue;
+          if (GifFile.accountId(record.getFile().tdlib()) == GifFile.accountId(tdlib)) {
+            thread.onUpdateFile(record.getActor(), file);
           }
-          for (GifWatcherReference reference : record.getWatchers()) {
-            reference.gifProgress(record.getFile(), progress);
-          }
-          record.getActor().cacheProgress(progress);
-          found = true;
         }
       }
     }
-
-    if (Log.isEnabled(Log.TAG_GIF_LOADER)) {
-      Log.d(Log.TAG_GIF_LOADER, "#%d: onProgress, progress: %f found: %b", fileId, progress, found);
-    }
-
-    return found;
   }
 
-  // TG or HTTP reader thread
-  public boolean onLoad (Tdlib tdlib, TdApi.File file) {
-    boolean found = false;
+  void dispatchProgress (GifFile file, float progress) {
     synchronized (records) {
-      ArrayList<GifRecord> records = this.fileKeyToRecordList.get(GifFile.toFileKey(tdlib, file));
-      if (records != null) {
-        for (GifRecord record : records) {
-          if (GifFile.accountId(record.getFile().tdlib()) != GifFile.accountId(tdlib)) {
-            continue;
-          }
-          if (Log.isEnabled(Log.TAG_GIF_LOADER)) {
-            Log.i(Log.TAG_GIF_LOADER, "#%d: onLoad", file.id);
-          }
-          TdApi.File localFile = record.getFile().getFile();
-          Td.copyTo(file, localFile);
-          thread.onLoad(record.getActor(), file);
-          found = true;
+      GifRecord record = records.get(file.toString());
+      if (record != null) {
+        for (GifWatcherReference reference : record.getWatchers()) {
+          reference.gifProgress(record.getFile(), progress);
         }
       }
     }
-    return found;
   }
 
   // GifBridge thread

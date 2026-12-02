@@ -9014,25 +9014,17 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
     files().onFileUpdate(update);
 
+    GifBridge.instance().onUpdateFile(this, update);
+
     if (update.file.local.isDownloadingActive || update.file.remote.isUploadingActive) {
       files().onFileProgress(update);
-
-      if (!ImageLoader.instance().onProgress(this, update.file)) {
-        if (!GifBridge.instance().onProgress(this, update.file, TD.getFileProgress(update.file))) {
-          // Nothing?
-        }
-      }
-
+      ImageLoader.instance().onProgress(this, update.file);
       return;
     }
 
     if (TD.isFileLoaded(update.file)) {
       files().onFileLoaded(update);
-      if (!ImageLoader.instance().onLoad(this, update.file)) {
-        if (!GifBridge.instance().onLoad(this, update.file)) {
-          // Nothing?
-        }
-      }
+      ImageLoader.instance().onLoad(this, update.file);
     } else {
       files().onFileUpdated(update);
     }
