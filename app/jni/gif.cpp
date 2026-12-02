@@ -65,13 +65,11 @@ extern "C" {
 #define MAX_ANIMATION_STREAMS 16
 // Indexes of ~500K samples of MP4
 #define MAX_DECODER_MEMORY ((int64_t) 32 * 1024 * 1024)
-// Pictures that codecs keep besides one for each frame thread: H.264 up to 16 for references and
-// reordering, one being decoded and one output
+// Besides one per frame thread: up to 16 references of H.264, one being decoded and one output
 #define MAX_CODEC_PICTURES (16 + 2)
 // A budget whatever the file says: the largest frames with the most references take more
 #define MAX_CODEC_MEMORY ((int64_t) 512 * 1024 * 1024)
-// Smaller blocks are refused only past a margin over the limit, outside codec calls: FFmpeg
-// doesn't check them all
+// Smaller ones only past the margin, outside codec calls: FFmpeg doesn't check them all
 #define MIN_REFUSED_BLOCK (64 * 1024)
 // Valid files take ~1 MB in small blocks, and a few bytes of MP4 give thousands of them
 #define SMALL_BLOCKS_MARGIN ((int64_t) 8 * 1024 * 1024)
@@ -90,12 +88,10 @@ extern "C" {
 // Blocks of the decoder's thread: all outside codec calls, and those of av_realloc in them
 struct DecoderMemory {
   const int64_t limit;
-  // Blocks of av_malloc in codec calls, also on the threads of codecs: never refused, but no frames
-  // are given above its limit
+  // av_malloc in codec calls and on codec threads: never refused, but no frames past its limit
   DecoderMemory *const codecs;
   std::atomic<int64_t> used{0};
-  // A small block was refused, which FFmpeg may have left unchecked, e.g. an option of codecs: then
-  // nothing but codec calls gets blocks, and no codec opens
+  // A small block was refused: from then on only codec calls get blocks, and no codec opens
   std::atomic<bool> exhausted{false};
   // The decoder and its blocks not freed yet
   std::atomic<int> references{1};
@@ -383,7 +379,7 @@ extern "C" AVEncryptionInitInfo *__real_av_encryption_init_info_get_side_data (
 
 extern "C" AVEncryptionInitInfo *__wrap_av_encryption_init_info_get_side_data (
   const uint8_t *sideData, size_t sideDataSize) {
-  // It reads through NULL when a block of its copy is refused, so it's given them as codecs are
+  // Its copy isn't refused: FFmpeg before 6.1.7 read through NULL on a refused block
   InCodecCall call;
   return __real_av_encryption_init_info_get_side_data(sideData, sideDataSize);
 }
@@ -683,8 +679,7 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
   // Decoders align frames to blocks of up to 64 pixels
   const int64_t maxPixels = (int64_t) FFALIGN(maxSide, 64) * FFALIGN(maxSide, 64);
   const char *codecs = maxSourceSize > 0 ? VIDEO_STICKER_CODECS : ANIMATION_CODECS;
-  // Each picture of the largest frame: 2 bytes a pixel, as get_buffer2 allows, and half a byte of
-  // tables of H.264
+  // Per picture of the largest frame: 2 bytes a pixel for get_buffer2, half a byte of H.264 tables
   const int64_t codecMemory = std::clamp(
     (MAX_CODEC_PICTURES + decoderThreadCount()) * maxPixels * 5 / 2,
     MAX_DECODER_MEMORY, MAX_CODEC_MEMORY);
@@ -895,8 +890,8 @@ static bool scaleFrame (VideoInfo *info, SwsContext *context, const AVFrame *fra
   const int width = (int) bitmapInfo.width;
   const int height = (int) bitmapInfo.height;
   const int stride = (int) bitmapInfo.stride;
-  uint8_t *dst[] = {(uint8_t *) pixels};
-  int dstStride[] = {stride};
+  uint8_t *dst[4] = {(uint8_t *) pixels};
+  int dstStride[4] = {stride};
   const int blockStride = FFALIGN(width, SCALE_BLOCK_PIXELS) * 4;
   if (stride < blockStride) {
     const size_t size = (size_t) blockStride * height;
