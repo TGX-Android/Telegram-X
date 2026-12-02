@@ -7854,7 +7854,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         switch (status.getStatusCode()) {
           case LocationSettingsStatusCodes.RESOLUTION_REQUIRED: {
             try {
-              status.startResolutionForResult(context(), Intents.ACTIVITY_RESULT_RESOLUTION);
+              status.startResolutionForResult(context(), Intents.ACTIVITY_RESULT_RESOLUTION_BOT);
             } catch (Throwable t) {
               getCustomCurrentLocation(destroyKeyboard, true, false);
             }
@@ -10480,7 +10480,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return;
     }
     switch (requestCode) {
-      case Intents.ACTIVITY_RESULT_RESOLUTION: {
+      case Intents.ACTIVITY_RESULT_RESOLUTION_BOT: {
         getCurrentLocation(currentShareLocationDestroyKeyboard, googleClient);
         break;
       }
