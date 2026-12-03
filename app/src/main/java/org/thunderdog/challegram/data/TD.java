@@ -1220,6 +1220,11 @@ public class TD {
     return !StringUtils.isEmpty(languagePackId) && languagePackId.matches("[A-Za-z0-9-]{1,64}");
   }
 
+  public static boolean isUrlRemoteId (String remoteId) {
+    // A URL by FileManager::from_persistent_id of td/telegram/files/FileManager.cpp
+    return !StringUtils.isEmpty(remoteId) && remoteId.indexOf('.') != -1;
+  }
+
   public static boolean isMutedForever (int muteForSeconds) {
     return TimeUnit.SECONDS.toDays(muteForSeconds) / 365 > 0;
   }
