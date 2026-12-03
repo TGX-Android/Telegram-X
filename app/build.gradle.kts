@@ -1101,7 +1101,12 @@ dependencies {
     libs.androidx.exifinterface.legacy,
     libs.androidx.exifinterface.latest
   )
-  implementation(libs.androidx.biometric)
+  flavorImplementation(
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.latest
+  )
   Sdk.VARIANTS.values
     .filter {
       "sinceMarshmallowPreQ" in findExtraFolders(it)

@@ -28,10 +28,7 @@ import org.thunderdog.challegram.unsorted.AppContext
 private const val LATE_CANCEL_MS = 1_000L
 
 private fun findFingerprintManager(): FingerprintManager? {
-  // Before Android 10 androidx.biometric looks for the sensor by FingerprintManagerCompat, which
-  // finds none since androidx.core 1.18.0, and before it on Android 7–9 only where the firmware
-  // declares android.hardware.fingerprint, which some firmwares don't. Builds of these flavors
-  // other than release install on newer Android too
+  // androidx.biometric misses sensors before Android 10: 1.1.0 all, 1.4.0 undeclared ones
   if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) {
     return null
   }

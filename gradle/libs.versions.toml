@@ -12,7 +12,6 @@ kotlinx-serialization = "1.13.0"
 
 androidx-multidex = "2.0.1"
 androidx-annotation = "1.11.0"
-androidx-biometric = "1.1.0"
 androidx-collection = "1.7.0"
 androidx-interpolator = "1.0.0"
 
@@ -55,6 +54,7 @@ okhttp-latest = "5.5.1"
 
 androidx-core-latest = "1.19.1"
 androidx-activity-latest = "1.13.0"
+androidx-biometric-latest = "1.4.0"
 androidx-work-latest = "2.12.0"
 androidx-room-latest = "2.8.5"
 androidx-gridlayout-latest = "1.1.0"
@@ -122,6 +122,7 @@ okhttp-legacy = "4.12.1" # 5.x+ requires minSdk 21
 
 androidx-core-legacy = "1.12.0" # 1.13.0+ requires minSdk 19
 androidx-activity-legacy = "1.8.2" # 1.9.0+ requires minSdk 19
+androidx-biometric-legacy = "1.1.0" # 1.4.0+ requires minSdk 24
 androidx-work-legacy = "2.9.1"
 androidx-gridlayout-legacy = "1.0.0" # 1.1.0+ requires minSdk 21
 androidx-recyclerview-legacy = "1.3.2" # 1.4.0+ requires minSdk 21
@@ -163,7 +164,6 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 vkryl-annotation = { module = "me.vkryl:annotation" } # included build, so without version
 
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }
-androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric" }
 androidx-interpolator = { module = "androidx.interpolator:interpolator", version.ref = "androidx-interpolator" }
 androidx-collection = { module = "androidx.collection:collection", version.ref = "androidx-collection" }
 
@@ -177,6 +177,9 @@ androidx-core-ktx-latest = { module = "androidx.core:core-ktx", version.ref = "a
 androidx-activity-legacy = { module = "androidx.activity:activity", version.ref = "androidx-activity-legacy" }
 androidx-activity-lollipop = { module = "androidx.activity:activity", version.ref = "androidx-activity-lollipop" }
 androidx-activity-latest = { module = "androidx.activity:activity", version.ref = "androidx-activity-latest" }
+
+androidx-biometric-legacy = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric-legacy" }
+androidx-biometric-latest = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric-latest" }
 
 androidx-work-runtime-legacy = { module = "androidx.work:work-runtime", version.ref = "androidx-work-legacy" }
 androidx-work-runtime-lollipop = { module = "androidx.work:work-runtime", version.ref = "androidx-work-lollipop" }
