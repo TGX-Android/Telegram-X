@@ -341,13 +341,14 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       window.setOutsideTouchable(true);
     }
     UI.post(() -> {
-      if (isHidden || isDismissed) {
+      windowAnchorView = anchorView;
+      if (isHidden || isDismissed || isTemporarilyHidden) {
         return;
       }
       int state = context.getActivityState();
       if (state == UI.State.RESUMED) {
         try {
-          window.showAtLocation(windowAnchorView = anchorView, Gravity.NO_GRAVITY, 0, 0);
+          window.showAtLocation(anchorView, Gravity.NO_GRAVITY, 0, 0);
           window.setBackgroundDrawable(new RootDrawable(UI.getContext(getContext())));
           View rootView = window.getContentView().getRootView();
           boolean updated = patchPopupWindow(rootView, needFullScreen, shouldDisallowScreenshots());
