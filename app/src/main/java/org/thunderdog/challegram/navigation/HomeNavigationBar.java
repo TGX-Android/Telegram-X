@@ -69,7 +69,9 @@ public final class HomeNavigationBar extends FrameLayoutFix
   private final LinearLayout tabs;
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final RectF bounds = new RectF();
+  private final RectF snapshotBounds = new RectF();
   private final Path clip = new Path();
+  private LinearGradient highlight;
   private final Map<ViewController<?>, Integer> roots = new IdentityHashMap<>();
   private final Runnable settingsListener;
   private MainController main;
@@ -79,10 +81,12 @@ public final class HomeNavigationBar extends FrameLayoutFix
   private boolean destroyed, capturing, transformed;
   private long lastCapture;
   private Bitmap snapshot;
+  private Canvas snapshotCanvas;
   private PopupWindow popup;
 
   private final class Tab extends FrameLayoutFix implements FactorAnimator.Target {
     private final Paint selector = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF selectorBounds = new RectF();
     private final BoolAnimator selection =
         new BoolAnimator(0, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 320);
 
@@ -99,14 +103,22 @@ public final class HomeNavigationBar extends FrameLayoutFix
     }
 
     @Override
+    public void onInitializeAccessibilityNodeInfo (
+        android.view.accessibility.AccessibilityNodeInfo info) {
+      super.onInitializeAccessibilityNodeInfo(info);
+      info.setClassName(android.widget.Button.class.getName());
+    }
+
+    @Override
     protected void dispatchDraw (Canvas canvas) {
       float factor = selection.getFloatValue();
       if (factor > 0) {
         selector.setColor(Theme.getColor(ColorId.textLink));
         selector.setAlpha(Math.round(23 * factor));
         float inset = (1f - factor) * getWidth() * .2f;
+        selectorBounds.set(inset, 0, getWidth() - inset, getHeight());
         canvas.drawRoundRect(
-            new RectF(inset, 0, getWidth() - inset, getHeight()),
+            selectorBounds,
             getHeight() / 2f,
             getHeight() / 2f,
             selector);
@@ -129,6 +141,10 @@ public final class HomeNavigationBar extends FrameLayoutFix
     this.underlay = underlay;
     settingsListener = navigation::refreshHomeNavigation;
     setWillNotDraw(false);
+    if (android.os.Build.VERSION.SDK_INT < 18) {
+      // Hardware Canvas cannot clip rounded paths before API 18.
+      setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+    }
     setClipChildren(false);
     setVisibility(GONE);
     tabs = new LinearLayout(context);
@@ -188,14 +204,20 @@ public final class HomeNavigationBar extends FrameLayoutFix
     if (snapshot == null || snapshot.getWidth() != width || snapshot.getHeight() != height) {
       releaseSnapshot();
       snapshot = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+      snapshotCanvas = new Canvas(snapshot);
     }
     capturing = true;
     try {
       snapshot.eraseColor(Theme.getColor(ColorId.filling));
-      Canvas canvas = new Canvas(snapshot);
-      canvas.scale(width / (float) getWidth(), height / (float) getHeight());
-      canvas.translate(underlay.getLeft() - getLeft(), underlay.getTop() - getTop());
-      underlay.draw(canvas);
+      Canvas canvas = snapshotCanvas;
+      int save = canvas.save();
+      try {
+        canvas.scale(width / (float) getWidth(), height / (float) getHeight());
+        canvas.translate(underlay.getLeft() - getLeft(), underlay.getTop() - getTop());
+        underlay.draw(canvas);
+      } finally {
+        canvas.restoreToCount(save);
+      }
       U.blurBitmap(snapshot, 3, 1);
       lastCapture = SystemClock.uptimeMillis();
     } finally {
@@ -205,6 +227,8 @@ public final class HomeNavigationBar extends FrameLayoutFix
 
   private void releaseSnapshot () {
     if (snapshot != null) {
+      snapshotCanvas.setBitmap(null);
+      snapshotCanvas = null;
       snapshot.recycle();
       snapshot = null;
     }
@@ -220,32 +244,39 @@ public final class HomeNavigationBar extends FrameLayoutFix
   }
 
   @Override
-  protected void onDraw (Canvas canvas) {
+  protected void onSizeChanged (int width, int height, int oldWidth, int oldHeight) {
+    super.onSizeChanged(width, height, oldWidth, oldHeight);
     bounds.set(
-        Screen.dp(0.5f), Screen.dp(8), getWidth() - Screen.dp(0.5f), getHeight() - Screen.dp(8));
-    float radius = Screen.dp(28);
+        Screen.dp(0.5f), Screen.dp(8), width - Screen.dp(0.5f), height - Screen.dp(8));
+    snapshotBounds.set(0, 0, width, height);
     clip.reset();
-    clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+    clip.addRoundRect(bounds, Screen.dp(28), Screen.dp(28), Path.Direction.CW);
+    highlight = new LinearGradient(
+      0,
+      bounds.top,
+      0,
+      bounds.bottom,
+      new int[] {0x55ffffff, 0x04ffffff, 0x18000000},
+      null,
+      Shader.TileMode.CLAMP
+    );
+  }
+
+  @Override
+  protected void onDraw (Canvas canvas) {
+    float radius = Screen.dp(28);
     canvas.save();
     canvas.clipPath(clip);
     if (BottomNavigationPreferences.glass() && snapshot != null) {
       paint.setColor(Color.WHITE);
-      canvas.drawBitmap(snapshot, null, new RectF(0, 0, getWidth(), getHeight()), paint);
+      canvas.drawBitmap(snapshot, null, snapshotBounds, paint);
     }
     int filling = Theme.getColor(ColorId.filling);
     paint.setColor(filling);
     paint.setAlpha(BottomNavigationPreferences.glass() && snapshot != null ? 165 : 255);
     canvas.drawRoundRect(bounds, radius, radius, paint);
     paint.setAlpha(255);
-    paint.setShader(
-        new LinearGradient(
-            0,
-            bounds.top,
-            0,
-            bounds.bottom,
-            new int[] {0x55ffffff, 0x04ffffff, 0x18000000},
-            null,
-            Shader.TileMode.CLAMP));
+    paint.setShader(highlight);
     canvas.drawRoundRect(bounds, radius, radius, paint);
     paint.setShader(null);
     canvas.restore();
@@ -351,11 +382,16 @@ public final class HomeNavigationBar extends FrameLayoutFix
   private void rebuildTabs () {
     destroyAvatars();
     tabs.removeAllViews();
+    boolean rtl = Lang.rtl();
+    boolean supportsLayoutDirection = android.os.Build.VERSION.SDK_INT >= 17;
+    if (android.os.Build.VERSION.SDK_INT >= 17) {
+      tabs.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    }
     FrameLayout.LayoutParams tabParams = (FrameLayout.LayoutParams) tabs.getLayoutParams();
     tabParams.leftMargin = tabParams.rightMargin = Screen.dp(items.length == 6 ? 8 : 12);
     tabs.setLayoutParams(tabParams);
     for (int position = 0; position < items.length; position++) {
-      int id = items[Lang.rtl() ? items.length - 1 - position : position];
+      int id = items[rtl && !supportsLayoutDirection ? items.length - 1 - position : position];
       FrameLayoutFix tab = new Tab(getContext());
       tab.setContentDescription(Lang.getString(title(id)));
       tab.setTag(id);
@@ -522,6 +558,9 @@ public final class HomeNavigationBar extends FrameLayoutFix
   private void showMenu (View anchor, int id) {
     dismissPopup();
     LinearLayout menu = new LinearLayout(getContext());
+    if (android.os.Build.VERSION.SDK_INT < 18) {
+      menu.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+    }
     menu.setOrientation(LinearLayout.VERTICAL);
     menu.setPadding(Screen.dp(8), Screen.dp(8), Screen.dp(8), Screen.dp(8));
     android.graphics.drawable.GradientDrawable background =
@@ -591,12 +630,18 @@ public final class HomeNavigationBar extends FrameLayoutFix
           new android.graphics.drawable.Drawable() {
             private final Paint glassPaint =
                 new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            private final RectF rect = new RectF();
+            private final Path shape = new Path();
+
+            @Override
+            protected void onBoundsChange (android.graphics.Rect bounds) {
+              rect.set(bounds);
+              shape.reset();
+              shape.addRoundRect(rect, Screen.dp(28), Screen.dp(28), Path.Direction.CW);
+            }
 
             @Override
             public void draw (Canvas canvas) {
-              RectF rect = new RectF(getBounds());
-              Path shape = new Path();
-              shape.addRoundRect(rect, Screen.dp(28), Screen.dp(28), Path.Direction.CW);
               canvas.save();
               canvas.clipPath(shape);
               glassPaint.setColor(Color.WHITE);

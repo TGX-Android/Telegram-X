@@ -22,6 +22,12 @@ This is a personal timeline, not Telegram's recommended News service. The bar
 adapts the original dimensions and artwork to TGX; bitmap blur and highlight
 rendering do not reproduce Telegram's complete refraction/animation pipeline.
 
+Rounded clipping uses a software layer on API 16–17; later releases keep the
+normal rendering pipeline. Android's native layout direction orders tabs on
+API 17+, with manual mirroring for API 16. Tabs expose button roles, selection
+state and full labels to accessibility services. Drawing objects are reused;
+size-dependent paths and highlights update when the bar changes size.
+
 ## Artwork attribution
 
 The four `tgx_nav_*.json` assets are unmodified `tab_chats.json`,
