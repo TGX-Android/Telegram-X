@@ -129,6 +129,7 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
   public interface Delegate {
     void onWantsCloseTextFormattingKeyboard ();
     default void onWantsOpenTextFormattingKeyboard () {}
+    boolean allowTranslation ();
   }
 
   public TextFormattingLayout (@NonNull Context context) {
@@ -213,6 +214,7 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
 
   public void checkButtonsActive (boolean animated) {
     final boolean isEmpty = isSelectionEmpty();
+    final boolean allowTranslation = allowTranslation();
 
     final TextSelection selection = inputView.getTextSelection();
     final Editable text = inputView.getText();
@@ -247,6 +249,11 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
         continue;
       }
 
+      if (data.id == R.id.btn_translate) {
+        button.setIsEnabled(!isEmpty && allowTranslation, animated);
+        continue;
+      }
+
       if (data.flag != 0) {
         button.setIsActive(BitwiseUtils.hasFlag(flags, data.flag), animated);
       }
@@ -256,7 +263,11 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
       }
     }
     linkInput.setIsEnabled(!isEmpty, animated);
-    langSelector.setIsEnabled(!isEmpty, animated);
+    langSelector.setIsEnabled(!isEmpty && allowTranslation, animated);
+  }
+
+  private boolean allowTranslation () {
+    return delegate != null && delegate.allowTranslation();
   }
 
   private void stopTranslationIfNeeded () {
@@ -360,7 +371,7 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
 
   private void startTranslate () {
     TextSelection selection = inputView.getTextSelection();
-    if (selection == null || selection.isEmpty()) return;
+    if (selection == null || selection.isEmpty() || !allowTranslation()) return;
 
     TdApi.FormattedText text = Td.substring(inputView.getOutputText(false), selection.start, selection.end);
     if (!StringUtils.equalsOrBothEmpty(translationsManager.getCurrentTranslatedLanguage(), languageToTranslate)) {

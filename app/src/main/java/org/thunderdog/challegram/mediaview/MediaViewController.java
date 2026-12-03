@@ -730,6 +730,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           public void onWantsOpenTextFormattingKeyboard () {
             openEmojiKeyboard();
           }
+
+          @Override
+          public boolean allowTranslation () {
+            return !ChatId.isSecret(getOutputChatId()) &&
+              !ChatId.isSecret(getArgumentsStrict().receiverChatId);
+          }
         });
 
         emojiLayout = keyboardFrameLayout.contentView.emojiLayout;
