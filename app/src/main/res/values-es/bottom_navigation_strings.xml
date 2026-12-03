@@ -1,0 +1,34 @@
+<resources>
+  <string name="TgxBottomNavigation">Barra de navegación inferior</string>
+  <string name="TgxBottomNavigationEnabled">Mostrar barra de navegación inferior</string>
+  <string name="TgxBottomNavigationGlass">Cristal translúcido</string>
+  <string name="TgxBottomNavigationHint">Elige entre dos y seis accesos. Toca uno para cambiarlo, moverlo o quitarlo. Al desactivar la barra se recupera la navegación habitual.</string>
+  <string name="TgxBottomNavigationAdd">Añadir acceso</string>
+  <string name="TgxBottomNavigationReplace">Cambiar acceso</string>
+  <string name="TgxBottomNavigationEarlier">Mover antes</string>
+  <string name="TgxBottomNavigationLater">Mover después</string>
+  <string name="TgxBottomNavigationRemove">Quitar acceso</string>
+  <string name="TgxBottomNavigationReset">Restablecer accesos predeterminados</string>
+  <string name="TgxBottomNavigationProfile">Perfil</string>
+  <string name="TgxBottomNavigationAccounts">Cambiar de cuenta</string>
+  <string name="TgxBottomNavigationCustomize">Personalizar navegación</string>
+  <string name="TgxNews">Noticias</string>
+  <string name="TgxNewsFollowing">Publicaciones de tus canales</string>
+  <string name="TgxNewsHint">Publicaciones de tus canales y fuentes RSS/Atom personales. Toca para abrir el original.</string>
+  <string name="TgxNewsEmpty">Todavía no hay publicaciones. Añade un canal o un feed RSS/Atom en Fuentes de noticias.</string>
+  <string name="TgxNewsRefresh">Actualizar noticias</string>
+  <string name="TgxNewsMore">Cargar más publicaciones</string>
+  <string name="TgxNewsSources">Fuentes de noticias</string>
+  <string name="TgxNewsSourcesHint">Elige tus propios canales de Telegram y URL de feeds RSS/Atom. También puedes incluir todos los canales que sigues. Las fuentes se guardan para esta cuenta. Los feeds externos se consultan directamente en sus sitios al actualizar Noticias.</string>
+  <string name="TgxNewsAddChannel">Añadir canal de Telegram</string>
+  <string name="TgxNewsAddRss">Añadir feed RSS / Atom</string>
+  <string name="TgxNewsSourceEnabled">Activada</string>
+  <string name="TgxNewsSourceDisabled">Desactivada</string>
+  <string name="TgxNewsEnableSource">Activar fuente</string>
+  <string name="TgxNewsDisableSource">Desactivar fuente</string>
+  <string name="TgxNewsEditSource">Cambiar fuente</string>
+  <string name="TgxNewsRenameSource">Renombrar fuente</string>
+  <string name="TgxNewsInvalidSource">Introduce una URL HTTP(S) de un feed o un canal público de Telegram.</string>
+  <string name="TgxNewsDuplicateSource">Esta fuente ya está añadida o se ha alcanzado el límite de 20 fuentes.</string>
+  <string name="TgxNewsSourceErrors">No se pudieron actualizar: %1$s</string>
+</resources>
