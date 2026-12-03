@@ -439,6 +439,9 @@ public class ContentPreview {
                   MessageContentBuilder builder = new MessageContentBuilder() {
                     @Override
                     public ContentPreview runBuilder (TdApi.Message updatedMessage) {
+                      if (!Td.isGame(updatedMessage.content)) {
+                        return null;
+                      }
                       String newGameTitle = TD.getGameName(((TdApi.MessageGame) updatedMessage.content).game, false);
                       return new ContentPreview(EMOJI_GAME, 0, Lang.plural(message.isOutgoing ? R.string.game_ActionYouScoredInGame : R.string.game_ActionScoredInGame, score.score, newGameTitle), true)
                         .setRelatedMessage(updatedMessage, this);

@@ -61,6 +61,7 @@ import me.vkryl.android.util.ClickHelper;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.lambda.Filter;
 import tgx.td.MessageId;
+import tgx.td.Td;
 
 abstract class TGMessageServiceImpl extends TGMessage {
   protected TGMessageServiceImpl (MessagesManager manager, TdApi.Message msg) {
@@ -108,14 +109,25 @@ abstract class TGMessageServiceImpl extends TGMessage {
   private Filter<TdApi.Message> previewCallback;
   private TdApi.Message previewMessage;
 
+  private void clearPreviewMessage () {
+    previewMessage = null;
+    previewCallback = null;
+    setTextCreator(originalMessageCreator);
+    updateServiceMessage();
+  }
+
   @Override
   protected boolean handleMessagePreviewChange (long chatId, long messageId, TdApi.MessageContent newContent) {
     if (previewMessage != null && previewMessage.chatId == chatId && previewMessage.id == messageId) {
-      previewMessage.content = newContent;
-      if (previewCallback.accept(previewMessage)) {
+      TdApi.Message updatedMessage = Td.copyOf(previewMessage);
+      updatedMessage.content = newContent;
+      if (previewCallback.accept(updatedMessage)) {
+        previewMessage = updatedMessage;
         updateServiceMessage();
-        return true;
+      } else {
+        clearPreviewMessage();
       }
+      return true;
     }
     return false;
   }
@@ -123,10 +135,7 @@ abstract class TGMessageServiceImpl extends TGMessage {
   @Override
   protected boolean handleMessagePreviewDelete (long chatId, long messageId) {
     if (originalMessageCreator != null && previewMessage != null && previewMessage.chatId == chatId && previewMessage.id == messageId) {
-      previewMessage = null;
-      previewCallback = null;
-      setTextCreator(originalMessageCreator);
-      updateServiceMessage();
+      clearPreviewMessage();
       return true;
     }
     return false;
