@@ -267,8 +267,8 @@ public final class TdlibChatListSlice implements Destroyable {
             if (position != null && position.order != 0) {
               final Entry entry = new Entry(chat, chatList.chatList(), position, keepPositions);
               int atIndex = findInsertIndex(entry);
-              if (atIndex == filteredList.size()) {
-                filteredList.add(entry);
+              if (atIndex >= displayCount) {
+                filteredList.add(atIndex, entry);
                 dispatchChats(0);
                 return;
               }
