@@ -108,6 +108,7 @@ public class ContentPreview {
   public final boolean hideAuthor;
   public @Nullable TdApi.Message relatedMessage;
   private @Nullable MessageContentBuilder relatedMessageBuilder;
+  private @Nullable ContentPreview originalPreview;
 
   public ContentPreview (ContentPreview copy, TdApi.FormattedText editedFormattedText) {
     this.emoji = copy.emoji;
@@ -118,6 +119,7 @@ public class ContentPreview {
     this.hideAuthor = copy.hideAuthor;
     this.relatedMessage = copy.relatedMessage;
     this.relatedMessageBuilder = copy.relatedMessageBuilder;
+    this.originalPreview = copy.originalPreview;
     this.refresher = copy.refresher;
     this.isMediaGroup = copy.isMediaGroup;
     this.album = copy.album;
@@ -176,9 +178,14 @@ public class ContentPreview {
     return relatedMessage != null && relatedMessage.chatId == chatId && ArrayUtils.contains(messageIds, relatedMessage.id);
   }
 
-  private ContentPreview setRelatedMessage (@NonNull TdApi.Message message, @NonNull MessageContentBuilder refresher) {
+  private ContentPreview setRelatedMessage (
+    @NonNull TdApi.Message message,
+    @NonNull MessageContentBuilder refresher,
+    @NonNull ContentPreview originalPreview
+  ) {
     this.relatedMessage = message;
     this.relatedMessageBuilder = refresher;
+    this.originalPreview = originalPreview;
     return this;
   }
 
@@ -191,6 +198,9 @@ public class ContentPreview {
           newPreview = relatedMessageBuilder.runBuilder(relatedMessage);
         } else {
           newPreview = null;
+        }
+        if (newPreview == null) {
+          newPreview = originalPreview;
         }
         if (newPreview != null) {
           callback.onContentPreviewChanged(chatId, messageId, newPreview, this);
@@ -407,7 +417,7 @@ public class ContentPreview {
                 @Override
                 public ContentPreview runBuilder (TdApi.Message message) {
                   return new ContentPreview(EMOJI_PIN, getContentPreview(tdlib, chatId, message, allowContent, isChatList, checkChatRestrictions))
-                    .setRelatedMessage(message, this);
+                    .setRelatedMessage(message, this, oldPreview);
                 }
               };
               ContentPreview newPreview = builder.runBuilder(remotePinnedMessage);
@@ -444,7 +454,7 @@ public class ContentPreview {
                       }
                       String newGameTitle = TD.getGameName(((TdApi.MessageGame) updatedMessage.content).game, false);
                       return new ContentPreview(EMOJI_GAME, 0, Lang.plural(message.isOutgoing ? R.string.game_ActionYouScoredInGame : R.string.game_ActionScoredInGame, score.score, newGameTitle), true)
-                        .setRelatedMessage(updatedMessage, this);
+                        .setRelatedMessage(updatedMessage, this, oldPreview);
                     }
                   };
                   ContentPreview newContent = builder.runBuilder(remoteGameMessage);
