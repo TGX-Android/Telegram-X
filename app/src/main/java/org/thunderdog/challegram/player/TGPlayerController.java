@@ -36,8 +36,10 @@ import org.thunderdog.challegram.unsorted.Settings;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import me.vkryl.core.ArrayUtils;
 import me.vkryl.core.BitwiseUtils;
@@ -109,6 +111,8 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
   private int messageListStateFlags;
   private final List<TdApi.Message> messageList = new ArrayList<>();
   private final List<TdApi.Message> removedMessageList = new ArrayList<>();
+  // Chats replace the content of the messages they share with the list
+  private final Map<TdApi.Message, TdApi.MessageContent> trackContents = new IdentityHashMap<>();
   private final HashMap<Integer, List<TdApi.File>> filesMap = new HashMap<>();
   private int messageListContextId;
 
@@ -286,30 +290,36 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
 
   private void addMessageImpl (int position, TdApi.Message message) {
     messageList.add(position, message);
-    addFileImpl(TD.getFile(message));
+    addTrackImpl(message);
   }
 
   private void addMessageImpl (TdApi.Message message) {
     messageList.add(message);
-    addFileImpl(TD.getFile(message));
+    addTrackImpl(message);
   }
 
   private void addMessagesImpl (List<TdApi.Message> messages) {
     messageList.addAll(messages);
     for (TdApi.Message message : messages) {
-      addFileImpl(TD.getFile(message));
+      addTrackImpl(message);
     }
   }
 
   private void addMessagesImpl (int i, List<TdApi.Message> messages) {
     messageList.addAll(i, messages);
     for (TdApi.Message message : messages) {
-      addFileImpl(TD.getFile(message));
+      addTrackImpl(message);
     }
+  }
+
+  private void addTrackImpl (TdApi.Message message) {
+    trackContents.put(message, message.content);
+    addFileImpl(TD.getFile(message));
   }
 
   private void clearMessagesImpl () {
     messageList.clear();
+    trackContents.clear();
     clearFilesImpl();
   }
 
@@ -418,7 +428,7 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
         stopPlaybackImpl(byUserRequest);
       } else {
         boolean isCurrent = TGPlayerController.compareTracks(track, message);
-        messageList.remove(position);
+        trackContents.remove(messageList.remove(position));
         notifyTrackListItemRemoved(trackListChangeListeners, tdlib, track, position, isCurrent);
         if (byUserRequest) {
           removedMessageList.add(track);
@@ -1658,6 +1668,58 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
   @Override
   public void onMessageSendFailed (Tdlib tdlib, final TdApi.Message message, final long oldMessageId, TdApi.Error error) {
     moveListeners(tdlib, message, oldMessageId);
+  }
+
+  @Override
+  public void onMessageContentChanged (
+    Tdlib tdlib,
+    long chatId,
+    long messageId,
+    TdApi.MessageContent content
+  ) {
+    if (getState() != STATE_NONE) {
+      handler.post(() -> updateTrackContent(tdlib, chatId, messageId, content));
+    }
+  }
+
+  private void updateTrackContent (
+    Tdlib tdlib,
+    long chatId,
+    long messageId,
+    TdApi.MessageContent content
+  ) {
+    synchronized (this) {
+      if (message == null || playState == STATE_NONE || this.tdlib != tdlib) {
+        return;
+      }
+      int position = -1;
+      for (int i = 0; i < messageList.size(); i++) {
+        TdApi.Message track = messageList.get(i);
+        if (track.chatId == chatId && track.id == messageId) {
+          position = i;
+          break;
+        }
+      }
+      if (position == -1) {
+        return;
+      }
+      TdApi.Message track = messageList.get(position);
+      TdApi.MessageContent oldContent = trackContents.get(track);
+      boolean isCurrent = message.chatId == chatId && message.id == messageId;
+      track.content = content;
+      if (isCurrent) {
+        message.content = content;
+      }
+      if (content.getConstructor() != oldContent.getConstructor()) {
+        if (isCurrent) {
+          stopPlaybackImpl(false);
+        } else {
+          removeTrackImpl(track, position, false);
+        }
+        return;
+      }
+      trackContents.put(track, content);
+    }
   }
 
   @Override

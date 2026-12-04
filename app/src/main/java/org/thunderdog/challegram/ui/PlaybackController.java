@@ -958,8 +958,9 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
       position = count - position - 1;
     }
     int headerItemCount = 1;
+    InlineResultCommon item = (InlineResultCommon) tracks.get(position + headerItemCount).getData();
     adapter.removeItem(position + headerItemCount);
-    addDuration(-((TdApi.MessageAudio) track.content).audio.duration);
+    addDuration(-item.getTrackAudio().duration);
   }
 
   private void moveTrack (int fromPosition, int toPosition, boolean dispatchUpdate) {
