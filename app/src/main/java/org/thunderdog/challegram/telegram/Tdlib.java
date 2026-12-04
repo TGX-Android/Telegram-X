@@ -1790,23 +1790,28 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return null;
   }
 
-  private void performOptional (@NonNull RunnableData<Client> runnable, @Nullable Runnable onFailure) {
+  private boolean performOptional (
+    @NonNull RunnableData<Client> runnable,
+    @Nullable Runnable onFailure
+  ) {
     Client client;
     synchronized (clientLock) {
       if (instancePaused)
-        return;
+        return false;
       ClientHolder holder = clientHolderUnsafe();
       client = holder != null ? holder.client : null;
     }
     if (client != null) {
       runnable.runWithData(client);
+      return true;
     } else if (onFailure != null) {
       onFailure.run();
     }
+    return false;
   }
 
-  void sendOptional (TdApi.Function<?> function, Client.ResultHandler handler) {
-    performOptional(client -> client.send(function, handler), null);
+  boolean sendOptional (TdApi.Function<?> function, Client.ResultHandler handler) {
+    return performOptional(client -> client.send(function, handler), null);
   }
 
   public void runOnUiThread (@NonNull Runnable runnable) {
