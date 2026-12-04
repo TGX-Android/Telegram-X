@@ -2142,7 +2142,8 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
 
     if (futureEnd != -1) {
       if (isChild) {
-        childWidth[0] -= fullWidth;
+        // From the rest measured when the estimate ran out, or each next line measures it again
+        childWidth[0] = futureWidth;
         return end;
       } else {
         childWidth = new float[1];
