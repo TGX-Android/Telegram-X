@@ -2939,12 +2939,9 @@ public class TdlibUi extends Handler {
         case TdApi.LoginUrlInfoOpen.CONSTRUCTOR: {
           TdApi.LoginUrlInfoOpen open = (TdApi.LoginUrlInfoOpen) loginUrlInfo;
           if (options != null) {
-            if (open.skipConfirmation) {
-              options.disableOpenPrompt();
-            }
             options.displayUrl(originalUrl);
           }
-          openUrlImpl(context, open.url, options, after);
+          openUrlImpl(context, open.url, options, open.skipConfirmation, after);
           break;
         }
         case TdApi.LoginUrlInfoRequestConfirmation.CONSTRUCTOR: {
@@ -3032,14 +3029,27 @@ public class TdlibUi extends Handler {
   }
 
   private void openUrlImpl (final TdlibDelegate context, final String url, @Nullable UrlOpenParameters options, @Nullable RunnableBool after) {
+    openUrlImpl(context, url, options, false, after);
+  }
+
+  private void openUrlImpl (
+    final TdlibDelegate context,
+    final String url,
+    @Nullable UrlOpenParameters options,
+    boolean skipOpenPrompt,
+    @Nullable RunnableBool after
+  ) {
     if (!UI.inUiThread()) {
-      tdlib.ui().post(() -> openUrlImpl(context, url, options, after));
+      tdlib.ui().post(() -> openUrlImpl(context, url, options, skipOpenPrompt, after));
       return;
     }
 
     Uri uri = Strings.wrapHttps(url);
 
-    if (options != null && options.requireOpenPrompt && (uri == null || !tdlib.isTrustedHost(url, true))) {
+    if (
+      options != null && options.requireOpenPrompt && !skipOpenPrompt &&
+      (uri == null || StringUtils.isEmpty(uri.getHost()) || !tdlib.isTrustedHost(url, true))
+    ) {
       ViewController<?> c = context instanceof ViewController<?> ? (ViewController<?>) context : context.context().navigation().getCurrentStackItem();
       if (c != null && !c.isDestroyed()) {
         AlertDialog.Builder b = new AlertDialog.Builder(context.context(), Theme.dialogTheme());
@@ -3167,7 +3177,15 @@ public class TdlibUi extends Handler {
             } catch (Throwable t) {
               Log.e("Unable to open instantView, url:%s", t, url);
               UI.showToast(R.string.InstantViewUnsupported, Toast.LENGTH_SHORT);
-              UI.openUrl(externalUrl);
+              if (
+                options != null && !externalUrl.equals(url) &&
+                !externalUrl.equals(options.originalUrl)
+              ) {
+                UrlOpenParameters fallback = new UrlOpenParameters(options).disableInstantView();
+                openUrl(context, externalUrl, fallback, after);
+              } else {
+                UI.openUrl(externalUrl);
+              }
             }
           }
         });
