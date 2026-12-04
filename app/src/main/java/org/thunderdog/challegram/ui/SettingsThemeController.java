@@ -585,6 +585,13 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
         ).setLongId(Settings.SETTING_FLAG_WRAP_CODE_BLOCKS));
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       }
+      items.add(new ListItem(
+        ListItem.TYPE_RADIO_SETTING,
+        R.id.btn_toggleNewSetting,
+        0,
+        R.string.OpenMarkdownInApp
+      ).setLongId(Settings.SETTING_FLAG_NO_IN_APP_MARKDOWN).setBoolValue(true));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.OpenEmbed).setLongId(Settings.SETTING_FLAG_NO_EMBEDS).setBoolValue(true));
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, Lang.getMarkdownString(this, R.string.OpenEmbedDesc), false));
