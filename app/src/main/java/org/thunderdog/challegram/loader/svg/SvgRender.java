@@ -21,6 +21,7 @@ import org.xml.sax.helpers.DefaultHandler;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.SAXParserFactory;
@@ -379,12 +380,15 @@ public class SvgRender {
    */
   private static Matrix parseTransform (String s) {
     Matrix matrix = new Matrix();
+    final Matcher separator = TRANSFORM_SEP.matcher(s);
+    int start = 0;
     while (true) {
-      parseTransformItem(s, matrix);
+      final int rparen = s.indexOf(')', start);
+      parseTransformItem(s.substring(start, rparen != -1 ? rparen + 1 : s.length()), matrix);
       // Log.i(TAG, "Transformed: (" + s + ") " + matrix);
-      final int rparen = s.indexOf(")");
-      if (rparen > 0 && s.length() > rparen + 1) {
-        s = TRANSFORM_SEP.matcher(s.substring(rparen + 1)).replaceFirst("");
+      if (rparen > start && s.length() > rparen + 1) {
+        separator.region(rparen + 1, s.length()).lookingAt();
+        start = separator.end();
       } else {
         break;
       }
@@ -527,7 +531,7 @@ public class SvgRender {
               skipChar = true;
             }
           } else {
-            p++;
+            p = i;
           }
           prevWasE = false;
           break;
