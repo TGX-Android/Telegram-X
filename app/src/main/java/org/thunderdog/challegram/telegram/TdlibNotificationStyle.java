@@ -1275,7 +1275,16 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         style.setBigContentTitle(contentTitle);
         for (int i = notifications.size() - 1, addedCount = 0; i >= 0 && addedCount < 7; i--, addedCount++) {
           TdlibNotification notification = notifications.get(i);
-          style.addLine(getTickerText(tdlib, helper, allowPreview, tdlib.chatStrict(notification.group().getChatId()), notification, !singleSender, singleSender, hasCustomText));
+          style.addLine(getTickerText(
+            tdlib,
+            helper,
+            allowPreview,
+            tdlib.chat(notification.group().getChatId()),
+            notification,
+            !singleSender,
+            singleSender,
+            hasCustomText
+          ));
         }
         boolean multi = tdlib.context().isMultiUser();
         if (multi && displayingChatsCount > 1) {
