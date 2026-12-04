@@ -1321,7 +1321,9 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
             moreMessages = new ArrayList<>(array.length);
             for (int i = array.length - 1; i >= 0; i--) {
               TdApi.Message message = array[i];
-              if (message == null || message.chatId != chatId || !matchesFilter(message.content, contentType)) {
+              if (message == null || message.chatId != chatId ||
+                !matchesFilter(message.content, contentType) ||
+                TD.isSelfDestructTypeImmediately(message)) {
                 continue;
               }
               if (areNew) {
@@ -1605,7 +1607,11 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
       return;
     }
     synchronized (this) {
-      if (this.tdlib == tdlib && this.message != null && this.message.chatId == message.chatId && message.chatId != 0 && this.message.content.getConstructor() == message.content.getConstructor() && TD.isScheduled(this.message) == TD.isScheduled(message)) {
+      if (this.tdlib == tdlib && this.message != null && this.message.chatId == message.chatId &&
+        message.chatId != 0 &&
+        this.message.content.getConstructor() == message.content.getConstructor() &&
+        TD.isScheduled(this.message) == TD.isScheduled(message) &&
+        !TD.isSelfDestructTypeImmediately(message)) {
         if ((messageListStateFlags & LIST_STATE_LOADED_NEW) != 0) {
           int position = messageList.size();
           addMessageImpl(message);
