@@ -313,6 +313,18 @@ public class ImageReader {
         if (mimeType != null && !"image/webp".equals(mimeType)) {
           Log.e(Log.TAG_IMAGE_LOADER, "#%s: Not WebP, retry with system decoder: %s", file.toString(), mimeType);
           isWebP = false;
+          opts.inJustDecodeBounds = true;
+          decodeFile(path, opts);
+          opts.inJustDecodeBounds = false;
+          int size = file.getSize();
+          // BitmapFactory rounds it down to a power of two
+          int sampleSize =
+            Integer.highestOneBit(size != 0 ? calculateInSampleSize(opts, size, size) : 1);
+          int maxSide = Math.max(opts.outWidth, opts.outHeight);
+          while ((maxSide + sampleSize - 1) / sampleSize > MAX_WEBP_SIZE) {
+            sampleSize *= 2;
+          }
+          opts.inSampleSize = sampleSize;
         }
       }
 
