@@ -60,8 +60,8 @@ public class TextEntityMessage extends TextEntity {
   private static final int FLAG_SPOILER = 1 << 8;
   private static final int FLAG_CUSTOM_EMOJI = 1 << 9;
 
-  private final TdApi.TextEntity clickableEntity, spoilerEntity, emojiEntity, quoteEntity;
-  private final TdApi.TextEntity codeEntity;
+  private TdApi.TextEntity clickableEntity, spoilerEntity, emojiEntity, quoteEntity;
+  private TdApi.TextEntity codeEntity;
   private int flags;
   private ClickableSpan onClickListener;
   private @ColorId int syntaxColorId;
@@ -177,6 +177,25 @@ public class TextEntityMessage extends TextEntity {
     this.codeEntity = codeEntity;
     this.emojiEntity = emojiEntity;
     this.flags = flags;
+  }
+
+  @Override
+  public void offset (int by) {
+    super.offset(by);
+    if (by != 0) {
+      clickableEntity = moved(clickableEntity, by);
+      spoilerEntity = moved(spoilerEntity, by);
+      emojiEntity = moved(emojiEntity, by);
+      quoteEntity = moved(quoteEntity, by);
+      codeEntity = moved(codeEntity, by);
+    }
+  }
+
+  private static @Nullable TdApi.TextEntity moved (@Nullable TdApi.TextEntity entity, int by) {
+    if (entity == null) {
+      return null;
+    }
+    return new TdApi.TextEntity(entity.offset + by, entity.length, entity.type);
   }
 
   public TdApi.TextEntity getClickableEntity () {
