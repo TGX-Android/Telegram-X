@@ -77,6 +77,7 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     void onTrackChanged (Tdlib tdlib, @Nullable TdApi.Message newTrack, int fileId, int state, float progress, boolean byUser);
     default void onPlaybackSpeedChanged (int newSpeed) { }
     default void onPlaybackParametersChanged (Tdlib tdlib, @NonNull TdApi.Message track) { }
+    default void onTrackContentChanged (Tdlib tdlib, @NonNull TdApi.Message track) { }
   }
 
   public interface TrackListener {
@@ -92,6 +93,12 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     void onTrackListItemAdded (Tdlib tdlib, TdApi.Message newTrack, int position);
     void onTrackListItemMoved (Tdlib tdlib, TdApi.Message track, int fromPosition, int toPosition);
     void onTrackListItemRemoved (Tdlib tdlib, TdApi.Message track, int position, boolean isCurrent);
+    void onTrackListItemChanged (
+      Tdlib tdlib,
+      TdApi.Message track,
+      int position,
+      boolean fileChanged
+    );
     void onTrackListItemRangeAdded (Tdlib tdlib, List<TdApi.Message> addedItems, boolean areNew);
 
     void onTrackListFlagsChanged (int newPlayFlags);
@@ -714,6 +721,28 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
   private static void notifyTrackListItemRemoved (ReferenceList<TrackListChangeListener> list, Tdlib tdlib, TdApi.Message track, int position, boolean isCurrent) {
     for (TrackListChangeListener listener : list) {
       listener.onTrackListItemRemoved(tdlib, track, position, isCurrent);
+    }
+  }
+
+  private static void notifyTrackListItemChanged (
+    ReferenceList<TrackListChangeListener> list,
+    Tdlib tdlib,
+    TdApi.Message track,
+    int position,
+    boolean fileChanged
+  ) {
+    for (TrackListChangeListener listener : list) {
+      listener.onTrackListItemChanged(tdlib, track, position, fileChanged);
+    }
+  }
+
+  private static void notifyTrackContentChanged (
+    ReferenceList<TrackChangeListener> list,
+    Tdlib tdlib,
+    TdApi.Message track
+  ) {
+    for (TrackChangeListener listener : list) {
+      listener.onTrackContentChanged(tdlib, track);
     }
   }
 
@@ -1682,6 +1711,20 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     }
   }
 
+  private static @Nullable TdApi.File getTrackFile (TdApi.MessageContent content) {
+    switch (content.getConstructor()) {
+      case TdApi.MessageAudio.CONSTRUCTOR:
+        return ((TdApi.MessageAudio) content).audio.audio;
+      case TdApi.MessageVoiceNote.CONSTRUCTOR:
+        return ((TdApi.MessageVoiceNote) content).voiceNote.voice;
+      case TdApi.MessageVideoNote.CONSTRUCTOR:
+        return ((TdApi.MessageVideoNote) content).videoNote.video;
+      default:
+        Td.assertMessageContent_e4738066();
+        return null;
+    }
+  }
+
   private void updateTrackContent (
     Tdlib tdlib,
     long chatId,
@@ -1719,6 +1762,22 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
         return;
       }
       trackContents.put(track, content);
+      TdApi.File oldFile = getTrackFile(oldContent);
+      TdApi.File newFile = getTrackFile(content);
+      removeFileImpl(oldFile);
+      addFileImpl(newFile);
+      boolean fileChanged = !compareTrackFiles(oldFile, newFile);
+      if (isCurrent && fileChanged) {
+        playProgress = 0f;
+        playPosition = playDuration = -1;
+        playBuffering = BUFFERING_DEFAULT;
+        notifyTrackState(targetListeners, tdlib, chatId, messageId, oldFile.id, STATE_NONE);
+        notifyTrackState(targetListeners, tdlib, chatId, messageId, newFile.id, playState);
+      }
+      notifyTrackListItemChanged(trackListChangeListeners, tdlib, track, position, fileChanged);
+      if (isCurrent) {
+        notifyTrackContentChanged(globalListeners, tdlib, message);
+      }
     }
   }
 

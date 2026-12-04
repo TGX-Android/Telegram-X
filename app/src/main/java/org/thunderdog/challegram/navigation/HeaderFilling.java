@@ -514,6 +514,17 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   @Override
+  public void onTrackContentChanged (Tdlib tdlib, @NonNull TdApi.Message track) {
+    boolean isShown = isCurrentSection(SECTION_AUDIO) && !isCurrentSection(SECTION_CALL);
+    if (playingMessage == track && isShown) {
+      final float seekFactor = this.seekFactor;
+      buildAudio();
+      this.seekFactor = seekFactor;
+      invalidateOngoingBar();
+    }
+  }
+
+  @Override
   public void onPlaybackSpeedChanged (int newSpeed) {
     UI.execute(() -> updateSpeedCounter(newSpeed, true));
   }

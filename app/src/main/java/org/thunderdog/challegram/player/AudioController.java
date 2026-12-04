@@ -37,6 +37,7 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.ShuffleOrder;
 import androidx.media3.extractor.metadata.id3.ApicFrame;
 
 import org.drinkless.tdlib.TdApi;
@@ -496,6 +497,43 @@ public class AudioController extends BasePlaybackController implements TGAudio.P
     }*/
   }
 
+  @UiThread
+  @Override
+  public void onTrackListItemChanged (
+    Tdlib tdlib,
+    TdApi.Message track,
+    int position,
+    boolean fileChanged
+  ) {
+    if (playbackMode != PLAYBACK_MODE_EXOPLAYER_LIST || exoPlayer == null || !fileChanged) {
+      return;
+    }
+    boolean isCurrent = position == playIndex;
+    if (isCurrent) {
+      clearApic();
+    }
+    int index = inReverseMode() ? exoPlayer.getMediaItemCount() - position - 1 : position;
+    // The new item takes the place of the old one also in the order of shuffle
+    Timeline timeline = exoPlayer.getCurrentTimeline();
+    int[] shuffledIndices = new int[timeline.getWindowCount()];
+    int windowIndex = timeline.getFirstWindowIndex(true);
+    for (int i = 0; i < shuffledIndices.length; i++) {
+      shuffledIndices[i] = windowIndex;
+      windowIndex = timeline.getNextWindowIndex(windowIndex, Player.REPEAT_MODE_OFF, true);
+    }
+    replacingItem = true;
+    exoPlayer.addMediaSource(index + 1, U.newAudioMediaSource(tdlib.id(), track));
+    if (isCurrent) {
+      exoPlayer.seekToDefaultPosition(index + 1);
+    }
+    exoPlayer.removeMediaItem(index);
+    long seed = SystemClock.uptimeMillis();
+    exoPlayer.setShuffleOrder(new ShuffleOrder.DefaultShuffleOrder(shuffledIndices, seed));
+    replacingItem = false;
+  }
+
+  private boolean replacingItem;
+
   private boolean ignoreNext;
 
   private void onNextSongReached (Tdlib tdlib, TdApi.Message message) {
@@ -856,7 +894,7 @@ public class AudioController extends BasePlaybackController implements TGAudio.P
 
   @Override
   public void onPositionDiscontinuity (@NonNull Player.PositionInfo oldPosition, @NonNull Player.PositionInfo newPosition, int reason) {
-    if (playbackMode != PLAYBACK_MODE_EXOPLAYER_LIST) {
+    if (playbackMode != PLAYBACK_MODE_EXOPLAYER_LIST || replacingItem) {
       return;
     }
     Log.d(Log.TAG_PLAYER, "[state] onPositionDiscontinuity mode:%d, reason:%d", playbackMode, reason);

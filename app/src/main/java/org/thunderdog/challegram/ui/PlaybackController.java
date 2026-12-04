@@ -46,6 +46,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.attach.CustomItemAnimator;
 import org.thunderdog.challegram.component.chat.MediaPreview;
+import org.thunderdog.challegram.component.inline.CustomResultView;
 import org.thunderdog.challegram.component.user.RemoveHelper;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.InlineResult;
@@ -961,6 +962,39 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
     InlineResultCommon item = (InlineResultCommon) tracks.get(position + headerItemCount).getData();
     adapter.removeItem(position + headerItemCount);
     addDuration(-item.getTrackAudio().duration);
+  }
+
+  @Override
+  public void onTrackListItemChanged (
+    Tdlib tdlib,
+    TdApi.Message track,
+    int position,
+    boolean fileChanged
+  ) {
+    InlineResult<?> result = InlineResult.valueOf(context, tdlib, track);
+    if (!(result instanceof InlineResultCommon) || result.getType() != InlineResult.TYPE_AUDIO) {
+      return;
+    }
+    InlineResultCommon common = (InlineResultCommon) result;
+    common.setIsTrack(true);
+    int index = 1 + reversePosition(position);
+    ListItem item = tracks.get(index);
+    InlineResultCommon oldCommon = (InlineResultCommon) item.getData();
+    item.setData(common);
+    addDuration(common.getTrackAudio().duration - oldCommon.getTrackAudio().duration);
+    if (currentItem == oldCommon) {
+      int state = tdlib.context().player().getPlayState(tdlib, track);
+      common.setIsTrackCurrent(true);
+      common.setIsTrackPlaying(state == TGPlayerController.STATE_PLAYING);
+      setItem(common, true);
+    }
+    View view = recyclerView.getLayoutManager().findViewByPosition(index);
+    if (view instanceof CustomResultView) {
+      ((CustomResultView) view).setInlineResult(common);
+      view.invalidate();
+    } else {
+      adapter.notifyItemChanged(index);
+    }
   }
 
   private void moveTrack (int fromPosition, int toPosition, boolean dispatchUpdate) {

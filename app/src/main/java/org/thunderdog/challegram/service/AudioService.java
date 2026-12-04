@@ -311,6 +311,25 @@ public class AudioService extends Service implements TGPlayerController.TrackLis
   }
 
   @Override
+  public void onTrackListItemChanged (
+    Tdlib tdlib,
+    TdApi.Message track,
+    int position,
+    boolean fileChanged
+  ) {
+    if (!isInitialized() || position != trackIndex || !isSupportedTrack(track)) {
+      return;
+    }
+    if (fileChanged) {
+      changeTrack(tdlib, track);
+    } else {
+      currentAudio = ((TdApi.MessageAudio) track.content).audio;
+      setSessionMetadata();
+      updateNotification();
+    }
+  }
+
+  @Override
   public void onTrackListItemRangeAdded (Tdlib tdlib, List<TdApi.Message> addedItems, boolean areNew) {
     if (!isInitialized()) {
       return;
@@ -369,7 +388,10 @@ public class AudioService extends Service implements TGPlayerController.TrackLis
     if (currentTdlib == tdlib && TGPlayerController.compareTracks(currentTdlib, tdlib, currentTrack, track)) {
       return;
     }
+    changeTrack(tdlib, track);
+  }
 
+  private void changeTrack (Tdlib tdlib, TdApi.Message track) {
     boolean hadTrack = currentTrack != null;
     boolean hasTrack = track != null;
 
