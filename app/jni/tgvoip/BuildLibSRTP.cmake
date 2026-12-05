@@ -3,7 +3,7 @@
 set(SRTP_DIR "${TGCALLS_DEPS_DIR}/libsrtp")
 
 # TODO: extract commit hash dynamically instead of hardcoding current $(git rev-parse HEAD)
-set(SRTP_COMMIT_HASH "448c27f9d976330f42f000000d6a0719b63dd073")
+set(SRTP_COMMIT_HASH "64e5ecf17f546428a3ecd23851489a959a8ba0dd")
 
 add_library(srtp STATIC
   "${SRTP_DIR}/crypto/cipher/aes_gcm_ossl.c"
