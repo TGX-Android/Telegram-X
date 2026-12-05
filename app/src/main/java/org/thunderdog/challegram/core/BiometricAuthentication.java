@@ -174,7 +174,11 @@ public class BiometricAuthentication {
     return new Authenticator() {
       @Override
       public void authenticate () {
-        prompt.authenticate(info);
+        try {
+          prompt.authenticate(info);
+        } catch (IllegalStateException ignored) {
+          // androidx.biometric 1.4.0: the new fragment closed itself on an earlier prompt's event
+        }
       }
 
       @Override
