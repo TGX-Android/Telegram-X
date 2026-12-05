@@ -264,7 +264,6 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
         "--enable-pic",
         "--disable-shared",
         "--enable-static",
-        "--enable-small",
         "--extra-cflags=$cppFlags",
         "--extra-ldflags=${
           ldFlags.joinToString(" ")
