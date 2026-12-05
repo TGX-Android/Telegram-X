@@ -33,9 +33,11 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.InlineResult;
 import org.thunderdog.challegram.data.InlineResultCommon;
+import org.thunderdog.challegram.data.MarkdownParser;
 import org.thunderdog.challegram.data.PageBlock;
 import org.thunderdog.challegram.data.PageBlockFile;
 import org.thunderdog.challegram.data.PageBlockMedia;
@@ -66,24 +68,66 @@ import org.thunderdog.challegram.widget.FillingDecoration;
 import org.thunderdog.challegram.widget.PageBlockView;
 import org.thunderdog.challegram.widget.PageBlockWrapView;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.ColorUtils;
+import me.vkryl.core.FileUtils;
 import me.vkryl.core.StringUtils;
 import tgx.td.Td;
 
 public class InstantViewController extends ViewController<InstantViewController.Args> implements Menu, TGLegacyManager.EmojiLoadListener, Text.ClickCallback, View.OnClickListener, View.OnLongClickListener, TGPlayerController.PlayListBuilder {
   public static class Args {
-    public final TdApi.LinkPreview linkPreview;
+    public final @Nullable TdApi.LinkPreview linkPreview;
+    public final @Nullable String localTitle; // @MadeByLLM("sonnet-5.5", id = "markdown-instant-view")
+    public final @Nullable TextController.Arguments sourceArguments;
+    public final @Nullable File imageDirectory;
     public TdApi.WebPageInstantView instantView;
     public String anchorLink;
 
     public Args (TdApi.LinkPreview linkPreview, TdApi.WebPageInstantView instantView, String anchorLink) {
       this.linkPreview = linkPreview;
+      this.localTitle = null;
+      this.sourceArguments = null;
+      this.imageDirectory = null;
       this.instantView = instantView;
       this.anchorLink = anchorLink;
+    }
+
+    @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+    private Args (
+        String localTitle,
+        TdApi.WebPageInstantView instantView,
+        TextController.Arguments sourceArguments,
+        File imageDirectory
+    ) {
+      this.linkPreview = null;
+      this.localTitle = localTitle;
+      this.sourceArguments = sourceArguments;
+      this.imageDirectory = imageDirectory;
+      this.instantView = instantView;
+    }
+
+    @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+    public static Args forMarkdown (
+        String title,
+        String markdown,
+        TextController.Arguments sourceArguments
+    ) {
+      File imageDirectory = MarkdownParser.newImageDirectory();
+      TdApi.PageBlock[] blocks = MarkdownParser.parse(markdown, imageDirectory);
+      TdApi.WebPageInstantView instantView = new TdApi.WebPageInstantView(
+          blocks,
+          0,
+          Config.SUPPORTED_INSTANT_VIEW_VERSION,
+          false,
+          true,
+          null
+      );
+      return new Args(title, instantView, sourceArguments, imageDirectory);
     }
   }
 
@@ -103,7 +147,14 @@ public class InstantViewController extends ViewController<InstantViewController.
 
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
-    if (id == R.id.menu_iv) {
+    if (id != R.id.menu_iv) {
+      return;
+    }
+    Args args = getArgumentsStrict();
+    if (args.sourceArguments != null) { // @MadeByLLM("sonnet-5.5", id = "markdown-instant-view")
+      menu.addView(header.genButton(R.id.menu_btn_view, R.drawable.baseline_code_24, getHeaderIconColorId(), this, Screen.dp(52f), ThemeDeprecated.headerSelector(), header), Lang.rtl() ? 0 : -1);
+    }
+    if (args.linkPreview != null) {
       menu.addView(header.genButton(R.id.menu_btn_forward, R.drawable.baseline_share_arrow_24, getHeaderIconColorId(), this, Screen.dp(52f), ThemeDeprecated.headerSelector(), header), Lang.rtl() ? 0 : -1);
     }
   }
@@ -139,7 +190,11 @@ public class InstantViewController extends ViewController<InstantViewController.
 
   @Override
   public void onMenuItemPressed (int id, View view) {
-    if (id == R.id.menu_btn_forward) {
+    if (id == R.id.menu_btn_view) { // @MadeByLLM("sonnet-5.5", id = "markdown-instant-view")
+      TextController c = new TextController(context, tdlib);
+      c.setArguments(getArgumentsStrict().sourceArguments);
+      navigateTo(c);
+    } else if (id == R.id.menu_btn_forward) {
       String link = getArgumentsStrict().linkPreview.url;
       ShareController c = new ShareController(context, tdlib);
       ShareController.Args args = new ShareController.Args(link);
@@ -154,14 +209,16 @@ public class InstantViewController extends ViewController<InstantViewController.
 
   @Override
   public CharSequence getName () {
-    return getArgumentsStrict().linkPreview.siteName;
+    Args args = getArgumentsStrict();
+    return args.localTitle != null ? args.localTitle : args.linkPreview.siteName;
   }
 
   @Override
   public boolean onUrlClick (View view, String url, boolean promptUser, @NonNull TdlibUi.UrlOpenParameters openParameters) {
     String instantViewUrl = getUrl();
     boolean needFallback = false;
-    Uri fromUri = Strings.wrapHttps(instantViewUrl);
+    final boolean isRemote = getArgumentsStrict().linkPreview != null;
+    Uri fromUri = isRemote ? Strings.wrapHttps(instantViewUrl) : null;
     if (fromUri != null && tdlib.isKnownHost(fromUri.getHost(), false)) {
       List<String> segments = fromUri.getPathSegments();
       if (segments != null && segments.size() == 1 && segments.get(0).equals("iv")) {
@@ -174,7 +231,13 @@ public class InstantViewController extends ViewController<InstantViewController.
         }
       }
     }
-    tdlib.ui().openUrl(this, url, new TdlibUi.UrlOpenParameters(openParameters).forceInstantView().referer(instantViewUrl).instantViewFallbackUrl(needFallback ? url : null));
+    TdlibUi.UrlOpenParameters parameters = new TdlibUi.UrlOpenParameters(openParameters);
+    if (isRemote) {
+      parameters.forceInstantView().referer(instantViewUrl).instantViewFallbackUrl(needFallback ? url : null);
+    } else if (promptUser) {
+      parameters.requireOpenPrompt();
+    }
+    tdlib.ui().openUrl(this, url, parameters);
     return true;
   }
 
@@ -444,6 +507,11 @@ public class InstantViewController extends ViewController<InstantViewController.
     Views.destroyRecyclerView(recyclerView);
     ThemeManager.instance().removeThemeListener(this);
     context().removeFullScreenView(this, true);
+    Args args = getArguments();
+    if (args != null && args.imageDirectory != null) {
+      File imageDirectory = args.imageDirectory;
+      Background.instance().post(() -> FileUtils.delete(imageDirectory, true));
+    }
   }
 
   private ArrayList<PageBlockMedia> mediaBlocks;
@@ -489,7 +557,7 @@ public class InstantViewController extends ViewController<InstantViewController.
     }
     // recyclerView.setItemAnimator(new CustomItemAnimator(Anim.DECELERATE_INTERPOLATOR, 180l));
 
-    if (!isReplace) {
+    if (!isReplace && getArgumentsStrict().linkPreview != null) {
       tdlib.send(new TdApi.GetWebPageInstantView(getUrl(), false), (webPageInstantView, error) -> {
         if (error != null) {
           UI.showError(error);
@@ -515,11 +583,13 @@ public class InstantViewController extends ViewController<InstantViewController.
   }
 
   public String getUrl () {
-    return getArgumentsStrict().linkPreview.url;
+    TdApi.LinkPreview linkPreview = getArgumentsStrict().linkPreview;
+    return linkPreview != null ? linkPreview.url : "";
   }
 
   public String getDisplayUrl () {
-    return getArgumentsStrict().linkPreview.displayUrl;
+    TdApi.LinkPreview linkPreview = getArgumentsStrict().linkPreview;
+    return linkPreview != null ? linkPreview.displayUrl : "";
   }
 
   @Nullable

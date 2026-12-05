@@ -2621,6 +2621,7 @@
   <string name="PinnedMessageChanged">Pinned message changed</string>
   <string name="EditMarkdown">Edit Markdown</string>
   <string name="WrapCodeBlocks">Wrap lines in code blocks</string>
+  <string name="OpenMarkdownInApp">Open Markdown files in the app</string>
   <string name="ForceBuiltinDecoding">Force built-in media decoding</string>
   <string name="DisableHlsVideo">Disable HLS video playback</string>
   <string name="CompressAudio">Compress audio in videos</string>
