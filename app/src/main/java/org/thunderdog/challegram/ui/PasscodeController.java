@@ -1275,6 +1275,7 @@ public class PasscodeController extends ViewController<PasscodeController.Args> 
         biometricsView.showError(isFatal);
       }
     }
+    CancellationSignal signal = biometricsSignal;
     runOnUiThreadOptional(() -> {
       if (tooltipInfo != null) {
         tooltipInfo.hideNow();
@@ -1285,7 +1286,8 @@ public class PasscodeController extends ViewController<PasscodeController.Args> 
         navigateBack();
       } else {
         // After a finger that didn't match or a hint the session goes on until its owner ends it
-        if (isFatal) {
+        // A prompt opened during the 2 s keeps the flag
+        if (isFatal && biometricsSignal == signal) {
           isBiometricAuthenticationActive = false;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
