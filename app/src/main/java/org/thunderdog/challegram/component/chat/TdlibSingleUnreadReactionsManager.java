@@ -223,7 +223,9 @@ public class TdlibSingleUnreadReactionsManager implements ChatListener, MessageL
     }
 
     if (!hasScheduledUpdate) {
-      tdlib.runOnTdlibThread(() -> executeScheduledUpdate(chatId));
+      if (!tdlib.postOnTdlibThreadOptional(() -> executeScheduledUpdate(chatId))) {
+        scheduledUpdates.remove(chatId);
+      }
     }
   }
 

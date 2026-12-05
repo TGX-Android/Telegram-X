@@ -26,6 +26,7 @@ import android.widget.Toast;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.GuardedBy;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -789,15 +790,30 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   private void incrementReferenceCount (int type, String id) {
     boolean wakeup;
-    int referenceCount;
     synchronized (clientLock) {
-      referenceCount = this.referenceCount.incrementAndGet();
-      wakeup = referenceCount == 1;
-      Log.v(Log.TAG_ACCOUNTS, "+ accountId:%d, referenceCount:%d, type:%d, id:%s", accountId, referenceCount, type, id);
-      if (type == REFERENCE_TYPE_UI)
-        account().markAsUsed();
-      schedulePause();
+      wakeup = countReference(type, id);
     }
+    onReferenceCounted(type, wakeup);
+  }
+
+  @GuardedBy("clientLock")
+  private boolean countReference (int type, String id) {
+    int referenceCount = this.referenceCount.incrementAndGet();
+    Log.v(
+      Log.TAG_ACCOUNTS,
+      "+ accountId:%d, referenceCount:%d, type:%d, id:%s",
+      accountId,
+      referenceCount,
+      type,
+      id
+    );
+    if (type == REFERENCE_TYPE_UI)
+      account().markAsUsed();
+    schedulePause();
+    return referenceCount == 1;
+  }
+
+  private void onReferenceCounted (int type, boolean wakeup) {
     if (wakeup) {
       wakeUp();
       if (type == REFERENCE_TYPE_UI)
@@ -1841,6 +1857,24 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void postOnTdlibThread (@NonNull Runnable runnable) {
     runOnTdlibThread(runnable, 0, true);
+  }
+
+  public boolean postOnTdlibThreadOptional (@NonNull Runnable runnable) {
+    boolean wakeup;
+    ClientHolder holder;
+    synchronized (clientLock) {
+      if (instancePaused) {
+        return false;
+      }
+      wakeup = countReference(REFERENCE_TYPE_JOB, JOB_ID_RUNNABLE);
+      holder = clientHolderUnsafe();
+    }
+    onReferenceCounted(REFERENCE_TYPE_JOB, wakeup);
+    holder.runOnTdlibThread(() -> {
+      runnable.run();
+      decrementJobReferenceCount(JOB_ID_RUNNABLE);
+    });
+    return true;
   }
 
   @Deprecated

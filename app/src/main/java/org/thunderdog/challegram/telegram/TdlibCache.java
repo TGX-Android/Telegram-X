@@ -1122,7 +1122,9 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
         if (user != null) {
           tdlib.client().send(new TdApi.GetUserFullInfo(userId), dataHandler);
         } else {
-          tdlib.client().send(new TdApi.GetUser(userId), ignored -> tdlib.client().send(new TdApi.GetUserFullInfo(userId), dataHandler));
+          tdlib.send(new TdApi.GetUser(userId), (ignored, error) ->
+            tdlib.sendOptional(new TdApi.GetUserFullInfo(userId), dataHandler)
+          );
         }
       }
     }
@@ -1235,7 +1237,9 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
       if (basicGroup != null) {
         tdlib.client().send(new TdApi.GetBasicGroupFullInfo(basicGroupId), dataHandler);
       } else {
-        tdlib.client().send(new TdApi.GetBasicGroup(basicGroupId), ignored -> tdlib.client().send(new TdApi.GetBasicGroupFullInfo(basicGroupId), dataHandler));
+        tdlib.send(new TdApi.GetBasicGroup(basicGroupId), (ignored, error) ->
+          tdlib.sendOptional(new TdApi.GetBasicGroupFullInfo(basicGroupId), dataHandler)
+        );
       }
     }
     return groupFull;
@@ -1309,7 +1313,9 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
         if (supergroup != null) {
           tdlib.client().send(new TdApi.GetSupergroupFullInfo(supergroupId), dataHandler);
         } else {
-          tdlib.client().send(new TdApi.GetSupergroup(supergroupId), ignored -> tdlib.client().send(new TdApi.GetSupergroupFullInfo(supergroupId), dataHandler));
+          tdlib.send(new TdApi.GetSupergroup(supergroupId), (ignored, error) ->
+            tdlib.sendOptional(new TdApi.GetSupergroupFullInfo(supergroupId), dataHandler)
+          );
         }
       }
     }
