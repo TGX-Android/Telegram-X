@@ -314,6 +314,10 @@ public class EditProxyController extends EditBaseController<EditProxyController.
           if (c != null && c.getId() != R.id.controller_proxyList) {
             navigationController.getStack().insertBack(new SettingsProxyController(context, tdlib));
           }
+          ViewController<?> proxyList = navigationController.getPreviousStackItem();
+          if (proxyList != null) {
+            tdlib.ui().requestLocalNetworkAccess(proxyList);
+          }
         }
         navigateBack();
       }

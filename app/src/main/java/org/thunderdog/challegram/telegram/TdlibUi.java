@@ -55,6 +55,7 @@ import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.component.chat.MessagesManager;
 import org.thunderdog.challegram.component.popups.ModernActionedLayout;
+import org.thunderdog.challegram.component.popups.ModernOptions;
 import org.thunderdog.challegram.component.preview.PreviewLayout;
 import org.thunderdog.challegram.component.sticker.StickerSetWrap;
 import org.thunderdog.challegram.config.Config;
@@ -137,7 +138,9 @@ import org.thunderdog.challegram.unsorted.Passcode;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.CustomTypefaceSpan;
 import org.thunderdog.challegram.util.HapticMenuHelper;
+import org.thunderdog.challegram.util.LocalNetwork;
 import org.thunderdog.challegram.util.OptionDelegate;
+import org.thunderdog.challegram.util.Permissions;
 import org.thunderdog.challegram.util.StringList;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.voip.VoIPLogs;
@@ -4472,6 +4475,7 @@ public class TdlibUi extends Handler {
     c.showOptions(msg, ids.get(), strings.get(), colors.get(), icons.get(), (itemView, id) -> {
       if (id == R.id.btn_addProxy) {
         Settings.instance().addOrUpdateProxy(proxy, null, true);
+        requestLocalNetworkAccess(c);
       } else if (id == R.id.btn_save) {
         Settings.instance().addOrUpdateProxy(proxy, null, false);
       }
@@ -4623,6 +4627,72 @@ public class TdlibUi extends Handler {
     } else {
       context.context().navigation().navigateTo(new SettingsProxyController(context.context(), context.tdlib()));
     }
+  }
+
+  public void requestLocalNetworkAccess (ViewController<?> context) {
+    requestLocalNetworkAccess(context, false);
+  }
+
+  public void requestLocalNetworkAccess (ViewController<?> context, boolean onlyIfNeverRequested) {
+    Settings settings = Settings.instance();
+    if (LocalNetwork.isAccessGranted()) {
+      settings.setProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_DENIED, false);
+      return;
+    }
+    if (context.isDestroyed()) {
+      return;
+    }
+    if (onlyIfNeverRequested && (
+      settings.checkProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_REQUESTED) ||
+      context.context().permissions().isAccessLocalNetworkRevokedByPolicy()
+    )) {
+      return;
+    }
+    Settings.Proxy proxy = settings.getProxyConfig(settings.getEffectiveProxyId());
+    if (proxy == null || proxy.proxy == null || !LocalNetwork.isBlocked(proxy.proxy.server)) {
+      return;
+    }
+    if (context.isFocused()) {
+      showLocalNetworkAlert(context, proxy.proxy.server);
+    } else {
+      context.addOneShotFocusListener(() ->
+        requestLocalNetworkAccess(context, onlyIfNeverRequested)
+      );
+    }
+  }
+
+  public void showLocalNetworkAlert (ViewController<?> context, String server) {
+    Settings settings = Settings.instance();
+    Permissions permissions = context.context().permissions();
+    boolean canRequest = !permissions.isAccessLocalNetworkRevokedByPolicy() && (
+      !settings.checkProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_DENIED) ||
+      permissions.shouldShowAccessLocalNetworkRationale()
+    );
+    ModernOptions.showLocalNetworkAlert(context, server, canRequest, () -> {
+      if (canRequest) {
+        boolean hadRationale = permissions.shouldShowAccessLocalNetworkRationale();
+        boolean wasAsked =
+          settings.checkProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_REQUESTED) || hadRationale;
+        settings.setProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_REQUESTED, true);
+        permissions.requestAccessLocalNetwork(granted -> {
+          if (granted) {
+            settings.setProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_DENIED, false);
+            tdlib.context().checkLocalNetworkAccess();
+            return;
+          }
+          boolean hasRationale = permissions.shouldShowAccessLocalNetworkRationale();
+          if (wasAsked && !hasRationale) {
+            settings.setProxySetting(Settings.PROXY_FLAG_LOCAL_NETWORK_DENIED, true);
+          }
+          // «Don't allow» sets the rationale once and clears it the second time; Back keeps it
+          if (hadRationale != hasRationale) {
+            context.runOnUiThreadOptional(() -> requestLocalNetworkAccess(context, false));
+          }
+        });
+      } else {
+        Intents.openPermissionSettings();
+      }
+    });
   }
 
   /**

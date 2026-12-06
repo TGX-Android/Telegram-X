@@ -4715,6 +4715,8 @@ public class Settings {
   public static final int PROXY_FLAG_SHOW_ERRORS = 1 << 2;
   public static final int PROXY_FLAG_SWITCH_AUTOMATICALLY = 1 << 3;
   public static final int PROXY_FLAG_SWITCH_ALLOW_DIRECT = 1 << 4;
+  public static final int PROXY_FLAG_LOCAL_NETWORK_REQUESTED = 1 << 5;
+  public static final int PROXY_FLAG_LOCAL_NETWORK_DENIED = 1 << 6;
 
   public static final int PROXY_ID_UNKNOWN = -1;
   public static final int PROXY_ID_NONE = 0;
@@ -5284,6 +5286,7 @@ public class Settings {
     public @Nullable TdApi.Error pingError;
     public int pingErrorCount;
     public int winState;
+    public boolean isLocalNetworkBlocked;
 
     public Proxy (int id, @Nullable TdApi.Proxy proxy, @Nullable String description) {
       if (id != PROXY_ID_NONE && proxy == null)

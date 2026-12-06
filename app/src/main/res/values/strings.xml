@@ -18,6 +18,7 @@
 
   <string name="network_Connecting">Connecting…</string>
   <string name="network_WaitingForNetwork">Waiting for network…</string>
+  <string name="network_WaitingForPermission">Waiting for permission…</string>
   <string name="network_Updating">Updating…</string>
   <string name="Connected">Connected</string>
   <string name="ConnectingToProxy">Connecting to proxy…</string>
@@ -1894,6 +1895,11 @@
   <string name="ProxyError">Error</string>
   <string name="ProxyErrorDirect">Problems detected</string>
   <string name="ProxyChecking">Checking…</string>
+  <string name="ProxyNoLocalNetworkAccess">No access to local network</string>
+  <string name="LocalNetworkAlert">Telegram X can\'t connect to the proxy %1$s on your local network until you allow it to access devices there.</string>
+  <string name="LocalNetworkAlertSettings">Telegram X can\'t connect to the proxy %1$s on your local network until you allow it to access devices there.\n\nTo allow it:\n• Tap **App Info**\n• Tap **Permissions**\n• Tap **Nearby devices**\n• Tap **Allow**</string>
+  <string name="LocalNetworkAppInfo">App Info</string>
+  <string name="LocalNetworkAlertDisclaimer">Telegram X asks for it only when a proxy you use is on your local network.</string>
   <string name="ProxyAvailable">Available (%1$s)</string>
   <string name="ProxyNone">Without Proxy</string>
   <string name="ProxyConnections">Connections</string>

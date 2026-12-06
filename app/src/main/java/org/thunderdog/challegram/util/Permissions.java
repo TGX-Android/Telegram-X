@@ -244,6 +244,33 @@ public class Permissions {
     return requestPermissions(after, Manifest.permission.READ_CONTACTS);
   }
 
+  public boolean requestAccessLocalNetwork (@Nullable RunnableBool after) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+      return requestPermissions(after, Manifest.permission.ACCESS_LOCAL_NETWORK);
+    } else {
+      return false;
+    }
+  }
+
+  public boolean shouldShowAccessLocalNetworkRationale () {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+      return shouldShowPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK);
+    } else {
+      return false;
+    }
+  }
+
+  public boolean isAccessLocalNetworkRevokedByPolicy () {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+      return context.getPackageManager().isPermissionRevokedByPolicy(
+        Manifest.permission.ACCESS_LOCAL_NETWORK,
+        context.getPackageName()
+      );
+    } else {
+      return false;
+    }
+  }
+
   public boolean requestForegroundService (@NonNull RunnableBool after) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       return requestPermissions(after, Manifest.permission.FOREGROUND_SERVICE);

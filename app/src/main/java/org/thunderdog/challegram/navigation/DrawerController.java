@@ -883,6 +883,10 @@ public class DrawerController extends ViewController<Void> implements
       if (v instanceof TogglerView) {
         boolean value = Settings.instance().toggleProxySetting(Settings.PROXY_FLAG_ENABLED);
         setProxyEnabled(value);
+        ViewController<?> c = context.navigation().getCurrentStackItem();
+        if (value && c != null) {
+          context.currentTdlib().ui().requestLocalNetworkAccess(c);
+        }
       } else {
         context.currentTdlib().ui().openProxySettings(context.navigation().getCurrentStackItem(), false);
       }

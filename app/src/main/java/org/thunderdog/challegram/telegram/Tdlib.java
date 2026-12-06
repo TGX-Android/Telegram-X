@@ -85,6 +85,7 @@ import org.thunderdog.challegram.unsorted.Passcode;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.ChangeLogList;
 import org.thunderdog.challegram.util.DrawableProvider;
+import org.thunderdog.challegram.util.LocalNetwork;
 import org.thunderdog.challegram.util.UserProvider;
 import org.thunderdog.challegram.util.WrapperProvider;
 import org.thunderdog.challegram.util.text.Letters;
@@ -344,13 +345,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           for (TdApi.AddedProxy addedProxy : proxies) {
             int proxyId = Settings.instance().addOrUpdateProxy(addedProxy.proxy, null, addedProxy.isEnabled);
             if (addedProxy.isEnabled) {
-              tdlib.setEffectiveProxyId(proxyId);
+              tdlib.setEffectiveProxyId(proxyId, addedProxy.proxy);
               tdlib.setProxy(client, proxyId, addedProxy.proxy);
               foundEnabledProxy = true;
             }
           }
           if (!foundEnabledProxy) {
-            tdlib.setEffectiveProxyId(Settings.PROXY_ID_NONE);
+            tdlib.setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
           }
         } else {
           int proxyId = Settings.instance().getEffectiveProxyId();
@@ -6406,9 +6407,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   private int effectiveProxyId = Settings.PROXY_ID_UNKNOWN;
+  private volatile @Nullable String effectiveProxyServer;
+  private volatile boolean isLocalNetworkBlocked;
 
   @TdlibThread
-  private void setEffectiveProxyId (int proxyId) {
+  private void setEffectiveProxyId (int proxyId, @Nullable TdApi.Proxy proxy) {
     if (this.effectiveProxyId != proxyId) {
       boolean hadProxy = this.effectiveProxyId > Settings.PROXY_ID_NONE;
       boolean hasProxy = proxyId > Settings.PROXY_ID_NONE;
@@ -6417,6 +6420,50 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         notifyConnectionDisplayStatusChanged();
       }
     }
+    this.effectiveProxyServer = proxy != null ? proxy.server : null;
+    if (updateLocalNetworkBlocked()) {
+      notifyConnectionDisplayStatusChanged();
+    }
+  }
+
+  @TdlibThread
+  private boolean updateLocalNetworkBlocked () {
+    String server = effectiveProxyServer;
+    boolean isBlocked = server != null &&
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+      LocalNetwork.isBlocked(server);
+    if (this.isLocalNetworkBlocked != isBlocked) {
+      this.isLocalNetworkBlocked = isBlocked;
+      return true;
+    }
+    return false;
+  }
+
+  void checkLocalNetworkAccess (boolean onlyIfBlocked) {
+    boolean needCheck =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+      effectiveProxyServer != null &&
+      (isLocalNetworkBlocked || !onlyIfBlocked);
+    if (needCheck) {
+      postOnTdlibThreadOptional(() -> {
+        if (updateLocalNetworkAccess()) {
+          notifyConnectionDisplayStatusChanged();
+        }
+      });
+    }
+  }
+
+  @TdlibThread
+  private boolean updateLocalNetworkAccess () {
+    boolean wasBlocked = isLocalNetworkBlocked;
+    if (!updateLocalNetworkBlocked()) {
+      return false;
+    }
+    if (wasBlocked) {
+      // Even an unchanged network type ends TDLib's pause before its next attempt, up to 300 s
+      context.resendNetworkType(this);
+    }
+    return true;
   }
 
   public void setProxy (int proxyId, @Nullable TdApi.Proxy proxy) {
@@ -6427,13 +6474,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (proxy != null) {
       send(client, new TdApi.AddProxy(proxy, true, ""), (addedProxy, error) -> {
         if (addedProxy != null) {
-          setEffectiveProxyId(proxyId);
+          setEffectiveProxyId(proxyId, proxy);
         }
       });
     } else {
       send(client, new TdApi.DisableProxy(), (ok, error) -> {
         if (ok != null) {
-          setEffectiveProxyId(Settings.PROXY_ID_NONE);
+          setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
         }
       });
     }
@@ -6574,6 +6621,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     performOptional(client ->
       client.send(new TdApi.SetNetworkType(networkType), okHandler()), null);
     listeners().updateConnectionType(networkType);
+    checkLocalNetworkAccess(false);
   }
 
   public boolean isWaitingForNetwork () {
@@ -7245,7 +7293,32 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return connectionState;
   }
 
+  public boolean isWaitingForPermission () {
+    if (!isLocalNetworkBlocked || effectiveProxyId <= Settings.PROXY_ID_NONE) {
+      return false;
+    }
+    switch (connectionState) {
+      case ConnectionState.CONNECTING_TO_PROXY:
+        return true;
+      case ConnectionState.CONNECTING: {
+        TdlibRouteSelector routeSelector = this.routeSelector;
+        return routeSelector == null || !(
+          routeSelector.isLookingUpForRoute() ||
+          routeSelector.isPending(effectiveProxyId)
+        );
+      }
+    }
+    return false;
+  }
+
+  public boolean isWaitingForNetworkOrPermission () {
+    return connectionState == ConnectionState.WAITING_FOR_NETWORK || isWaitingForPermission();
+  }
+
   public String connectionStateText () {
+    if (isWaitingForPermission()) {
+      return Lang.getString(R.string.network_WaitingForPermission);
+    }
     switch (connectionState) {
       case ConnectionState.UNKNOWN:
         return Lang.getString(R.string.Initializing);
@@ -9148,6 +9221,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (this.connectionState != state) {
       int prevState = this.connectionState;
       this.connectionState = state;
+      updateLocalNetworkAccess();
       if (state == ConnectionState.CONNECTED || state == ConnectionState.WAITING_FOR_NETWORK) {
         final long connectionLossTime = this.connectionLossTime;
         this.connectionLossTime = 0;

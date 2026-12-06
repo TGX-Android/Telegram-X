@@ -1185,6 +1185,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
     }
     setOnline(true);
+    TdlibManager.instance().checkLocalNetworkAccess();
     try {
       super.onResume();
     } catch (Throwable t) {

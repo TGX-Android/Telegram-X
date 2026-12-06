@@ -745,13 +745,26 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
 
   // Network type
 
+  private final Object networkTypeLock = new Object();
   private TdApi.NetworkType networkType;
 
   public void setNetworkType (TdApi.NetworkType networkType) {
-    this.networkType = networkType;
-    for (TdlibAccount account : accounts) {
-      if (account.hasTdlib(false)) {
-        account.tdlib.setNetworkType(networkType);
+    synchronized (networkTypeLock) {
+      this.networkType = networkType;
+      for (TdlibAccount account : accounts) {
+        if (account.hasTdlib(false)) {
+          account.tdlib.setNetworkType(networkType);
+        }
+      }
+    }
+  }
+
+  void resendNetworkType (Tdlib tdlib) {
+    synchronized (networkTypeLock) {
+      boolean hasNetwork = networkType != null &&
+        networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
+      if (hasNetwork) {
+        tdlib.setNetworkType(networkType);
       }
     }
   }
@@ -778,6 +791,16 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     for (TdlibAccount account : accounts) {
       if (account.tdlib != null) {
         account.tdlib.resendNetworkTypeIfNeeded(networkType);
+      }
+    }
+  }
+
+  public void checkLocalNetworkAccess () {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+      for (TdlibAccount account : accounts) {
+        if (account.hasTdlib(true)) {
+          account.tdlib.checkLocalNetworkAccess(true);
+        }
       }
     }
   }

@@ -95,6 +95,51 @@ public class ModernOptions {
     ), R.drawable.baseline_location_on_48);
   }
 
+  public static void showLocalNetworkAlert (
+    ViewController<?> context,
+    String server,
+    boolean canRequest,
+    Runnable onAgree
+  ) {
+    Lang.SpanCreator secondItalicCreator = (target, argStart, argEnd, spanIndex, needFakeBold) ->
+      spanIndex == 1 ? Lang.newItalicSpan(needFakeBold) : null;
+    CharSequence firstLine = canRequest ?
+      Lang.getStringBold(R.string.LocalNetworkAlert, server) :
+      Lang.getMarkdownString(context, R.string.LocalNetworkAlertSettings, Lang.boldCreator(),
+        server);
+    CharSequence secondLine = Lang.getString(R.string.LocalNetworkAlertDisclaimer);
+    CharSequence desc = Lang.getString(R.string.format_doubleLines, secondItalicCreator,
+      firstLine, secondLine);
+
+    addBigColoredHeader(context.showOptions(
+      desc,
+      new int[] {R.id.btn_done, R.id.btn_cancel},
+      new String[] {
+        Lang.getString(canRequest ? R.string.Continue : R.string.LocalNetworkAppInfo),
+        Lang.getString(R.string.NotNow)
+      },
+      new int[] {ViewController.OptionColor.BLUE, ViewController.OptionColor.NORMAL},
+      new int[] {
+        canRequest ? R.drawable.baseline_check_circle_24 : R.drawable.baseline_settings_24,
+        R.drawable.baseline_cancel_24
+      },
+      new OptionDelegate() {
+        @Override
+        public boolean disableCancelOnTouchdown () {
+          return true;
+        }
+
+        @Override
+        public boolean onOptionItemPressed (View optionItemView, int id) {
+          if (id == R.id.btn_done) {
+            onAgree.run();
+          }
+          return true;
+        }
+      }
+    ), R.drawable.baseline_router_48);
+  }
+
   private static void addBigColoredHeader (PopupLayout layout, @DrawableRes int icon) {
     if (!(layout.getChildAt(1) instanceof OptionsLayout)) {
       return;

@@ -31,6 +31,7 @@ import androidx.annotation.StringRes;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.FillingDrawable;
+import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.support.ViewSupport;
@@ -212,7 +213,9 @@ public class NetworkStatusBarView extends FrameLayoutFix implements Destroyable,
 
   public void updateText (@StringRes int resId) {
     if (tdlib != null && getVisibilityFactor() > 0f) {
-      int stringRes = TdlibUi.stringForConnectionState(state); // FIXME
+      int stringRes = tdlib.isWaitingForPermission() ?
+        R.string.network_WaitingForPermission :
+        TdlibUi.stringForConnectionState(state); // FIXME
       if (resId == 0 || resId == stringRes) {
         updateNetworkState(tdlib);
       }
@@ -222,7 +225,9 @@ public class NetworkStatusBarView extends FrameLayoutFix implements Destroyable,
   private void updateNetworkState (final @NonNull Tdlib tdlib) {
     this.tdlib = tdlib;
     this.state = tdlib.connectionState();
-    progressView.setVisibility(state != ConnectionState.CONNECTED && state != ConnectionState.WAITING_FOR_NETWORK ? View.VISIBLE : View.GONE);
+    boolean needProgress =
+      state != ConnectionState.CONNECTED && !tdlib.isWaitingForNetworkOrPermission();
+    progressView.setVisibility(needProgress ? View.VISIBLE : View.GONE);
     textView.setText(tdlib.connectionStateText());
     updateVisible();
   }
