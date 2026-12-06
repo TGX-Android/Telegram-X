@@ -49,6 +49,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.LinearLayout;
 
 import androidx.annotation.DrawableRes;
@@ -187,6 +188,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   }
 
   private SelectionChangeListener selectionChangeListener;
+  private boolean isNormalizingDirectionMarks;
   private boolean actionModeVisibility = true;
   private ActionMode currentActionMode;
   private boolean hasSelection;
@@ -232,7 +234,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       }
 
       @Override
-      public void afterTextChanged (Editable s) { }
+      public void afterTextChanged (Editable s) {
+        normalizeDirectionMarks(s);
+      }
     });
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1581,7 +1585,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   protected InputConnection createInputConnection (EditorInfo editorInfo) {
     InputConnection ic = super.createInputConnection(editorInfo);
     if (isCaptionEditing()) {
-      return ic;
+      return wrapDirectionMarkInputConnection(ic);
     }
     String[] mimeTypes = new String[] {
       "image/webp",
@@ -1711,7 +1715,110 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
         return true;  // return true if succeeded
       };
-    return InputWrapperWrapper.createWrapper(ic, editorInfo, callback);
+    return wrapDirectionMarkInputConnection(InputWrapperWrapper.createWrapper(ic, editorInfo, callback));
+  }
+
+  private @Nullable InputConnection wrapDirectionMarkInputConnection (@Nullable InputConnection connection) {
+    if (connection == null) {
+      return null;
+    }
+    return new InputConnectionWrapper(connection, false) {
+      @Override
+      public boolean commitText (CharSequence text, int newCursorPosition) {
+        boolean committed = super.commitText(text, newCursorPosition);
+        normalizeDirectionMarks(getText());
+        return committed;
+      }
+
+      @Override
+      public boolean finishComposingText () {
+        boolean finished = super.finishComposingText();
+        normalizeDirectionMarks(getText());
+        return finished;
+      }
+    };
+  }
+
+  // Adds an RLM before the first strong LTR character on each line
+  private void normalizeDirectionMarks (@Nullable Editable editable) {
+    if (editable == null || isNormalizingDirectionMarks || editable.length() == 0) {
+      return;
+    }
+
+    final int length = editable.length();
+    final ArrayList<Integer> insertPositions = new ArrayList<>();
+    int lineStart = 0;
+    while (lineStart < length) {
+      int lineEnd = lineStart;
+      while (lineEnd < length && editable.charAt(lineEnd) != '\n' && editable.charAt(lineEnd) != '\r') {
+        lineEnd++;
+      }
+
+      boolean hasDirectionMark = false;
+      int firstLtrOffset = -1;
+      boolean hasRtlAfterLtr = false;
+      for (int i = lineStart; i < lineEnd;) {
+        int codePoint = Character.codePointAt(editable, i);
+        byte directionality = Character.getDirectionality(codePoint);
+        if (codePoint == 0x200E || codePoint == 0x200F || codePoint == 0x061C) {
+          if (firstLtrOffset < 0) {
+            hasDirectionMark = true;
+          }
+        } else if (directionality == Character.DIRECTIONALITY_LEFT_TO_RIGHT) {
+          if (firstLtrOffset < 0) {
+            firstLtrOffset = i;
+          }
+        } else if (directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+          directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
+          if (firstLtrOffset >= 0) {
+            hasRtlAfterLtr = true;
+            break;
+          } else {
+            // The line already starts with RTL text; no prefix is needed
+            break;
+          }
+        }
+        i += Character.charCount(codePoint);
+      }
+
+      if (firstLtrOffset >= 0 && hasRtlAfterLtr && !hasDirectionMark) {
+        insertPositions.add(firstLtrOffset);
+      }
+
+      lineStart = lineEnd + 1;
+      if (lineEnd < length && editable.charAt(lineEnd) == '\r' && lineStart < length && editable.charAt(lineStart) == '\n') {
+        lineStart++;
+      }
+    }
+
+    if (insertPositions.isEmpty()) {
+      return;
+    }
+
+    isNormalizingDirectionMarks = true;
+    try {
+      for (int i = insertPositions.size() - 1; i >= 0; i--) {
+        editable.insert(insertPositions.get(i), "\u200F");
+      }
+    } finally {
+      isNormalizingDirectionMarks = false;
+    }
+  }
+
+  private boolean hasComposingSpanAt (Spanned text, int offset) {
+    Object[] spans = text.getSpans(0, text.length(), Object.class);
+    if (spans != null) {
+      for (Object span : spans) {
+        if (isComposingSpan(text, span)) {
+          int start = text.getSpanStart(span);
+          int end = text.getSpanEnd(span);
+          if (start >= 0 && start <= offset && offset < end) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   // Send by enter
