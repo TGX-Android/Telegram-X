@@ -8,6 +8,38 @@ import java.io.File
 
 private const val TAG = "FFmpeg"
 
+// Decoding and scaling of video keep FFmpeg's -O3, the rest of it is built for size
+private val SPEED_OBJECTS = listOf(
+  "libavcodec/h26%.o",
+  "libavcodec/mpeg%.o",
+  "libavcodec/ituh263dec.o",
+  "libavcodec/gifdec.o",
+  "libavcodec/lzw.o",
+  "libavcodec/libvpxdec.o",
+  "libavcodec/%dsp.o",
+  "libavcodec/%idct.o",
+  "libavcodec/jrevdct.o",
+  "libavcodec/me_cmp.o",
+  "libavcodec/error_resilience.o",
+  "libavcodec/rl.o",
+  "libavcodec/cabac.o",
+  "libavcodec/golomb.o",
+  "libavcodec/startcode.o",
+  "libavcodec/decode.o",
+  "libavcodec/get_buffer.o",
+  "libavcodec/avpacket.o",
+  "libavcodec/pthread%.o",
+  "libavcodec/refstruct.o",
+  "libavcodec/aarch64/%.o",
+  "libavcodec/arm/%.o",
+  "libavcodec/x86/%.o",
+  "libavutil/frame.o",
+  "libavutil/buffer.o",
+  "libavutil/mem.o",
+  "libavutil/imgutils.o",
+  "libswscale/%.o"
+)
+
 @CacheableTask
 abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
   @get:InputDirectory
@@ -237,6 +269,9 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
         fatal("Unreachable")
     }
 
+    val speedFlags = build.resolve("tgx-speed.mak")
+    speedFlags.writeText(SPEED_OBJECTS.joinToString("") { "$it: CFLAGS += -O3\n" })
+
     val commands = linkedMapOf(
       "configure" to arrayOf(
         *resolveScript(configure, msys2Dir),
@@ -262,6 +297,7 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
         "--enable-stripping",
         "--enable-cross-compile",
         "--enable-pic",
+        "--optflags=-Os",
         "--disable-shared",
         "--enable-static",
         "--extra-cflags=$cppFlags",
@@ -318,10 +354,14 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
       ),
       "make" to arrayOf(
         resolveBinary("make", msys2Dir),
+        "-f", "Makefile",
+        "-f", speedFlags.name,
         "-j${Runtime.getRuntime().availableProcessors()}"
       ),
       "install" to arrayOf(
         resolveBinary("make", msys2Dir),
+        "-f", "Makefile",
+        "-f", speedFlags.name,
         "-j${Runtime.getRuntime().availableProcessors()}",
         "install"
       )
