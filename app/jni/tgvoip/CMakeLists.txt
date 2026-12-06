@@ -6,6 +6,8 @@ message(STATUS "Building ${PROJECT_NAME} platform: ${ANDROID_PLATFORM} abi: ${AN
 set(TGCALLS_DEPS_DIR "${PROJECT_SOURCE_DIR}/third_party")
 set(STUB_DIR "${PROJECT_SOURCE_DIR}/stub")
 
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+
 # srtp
 include("${PROJECT_SOURCE_DIR}/BuildLibSRTP.cmake")
 # openh264

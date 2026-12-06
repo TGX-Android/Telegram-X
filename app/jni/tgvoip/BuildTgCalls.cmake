@@ -89,7 +89,6 @@ target_include_directories(tgcalls BEFORE PRIVATE
 target_compile_options(tgcalls PUBLIC
   -Wall -Werror -Wno-deprecated-declarations
   -fno-strict-aliasing
-  -frtti
   -funroll-loops
   -fexceptions
   -fno-math-errno
