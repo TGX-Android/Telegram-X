@@ -1059,9 +1059,37 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       Log.i(Log.TAG_ACCOUNTS, "Cannot restart TDLib, because it is in use. referenceCount:%d, accountId:%d", getReferenceCount(), accountId);
       return;
     }
-    Log.i(Log.TAG_ACCOUNTS, "Pausing TDLib instance, because it is unused, accountId:%d", accountId);
-    instancePaused = true;
-    client.sendClose();
+    ClientHolder holder = client;
+    // Updates that TDLib sent before this answer may still take references
+    holder.runOnTdlibThread(() -> {
+      synchronized (clientLock) {
+        if (client != holder) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because its client was replaced, accountId:%d", accountId
+          );
+          return;
+        }
+        if (restartScheduledTime != 0) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because a new restart is scheduled, accountId:%d", accountId
+          );
+          return;
+        }
+        if (!shouldPause()) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because it is in use. " +
+              "referenceCount:%d, keepAlive:%b, accountId:%d",
+            getReferenceCount(), account().keepAlive(), accountId
+          );
+          return;
+        }
+        Log.i(Log.TAG_ACCOUNTS,
+          "Pausing TDLib instance, because it is unused, accountId:%d", accountId
+        );
+        instancePaused = true;
+        holder.sendClose();
+      }
+    });
   }
 
   private void doPause () {
