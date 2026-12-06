@@ -51,6 +51,7 @@ import java.nio.channels.FileChannel;
 import me.vkryl.core.StringUtils;
 
 public class ImageReader {
+  public static final int LARGE_IMAGE_LIMIT = 1024;
   private static final int MAX_WEBP_SIZE = 4096;
   // RecordingCanvas.MAX_BITMAP_SIZE: Android 7+ refuses to draw a larger bitmap
   private static final int MAX_BITMAP_BYTES = 100 * 1024 * 1024;
@@ -259,6 +260,11 @@ public class ImageReader {
       int limitSize = file.getSize(); // != 0 ? file.getSize() : ;
       if (limitSize != 0) {
         opts.inSampleSize = calculateInSampleSize(opts, limitSize, limitSize);
+      }
+      if (limitSize >= LARGE_IMAGE_LIMIT) {
+        opts.inSampleSize = calculateLargeImageSampleSize(
+          Math.max(opts.outWidth, opts.outHeight), limitSize
+        );
       }
     }
 
@@ -665,6 +671,15 @@ public class ImageReader {
     }
 
     listener.onImageLoaded(bitmap != null, bitmap);
+  }
+
+  private static int calculateLargeImageSampleSize (int maxSide, int limitSize) {
+    final int maxDecodedSide = limitSize + limitSize / 2;
+    int sampleSize = 1;
+    while (maxSide / sampleSize > maxDecodedSide) {
+      sampleSize *= 2;
+    }
+    return sampleSize;
   }
 
   public static int calculateInSampleSize (int width, int height, int reqWidth, int reqHeight) {
