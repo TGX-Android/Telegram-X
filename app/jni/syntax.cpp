@@ -18,6 +18,7 @@
 #include <SyntaxHighlighter.h>
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -159,10 +160,25 @@ static const SyntaxHighlighter &getHighlighter () {
 }
 
 static const std::map<std::string, std::string> &getLanguagesByTitle () {
+  // A field cut at its first space keeps only that word, e.g. "Apache" of "Apache Configuration"
   static const std::map<std::string, std::string> languages = [] {
-    std::map<std::string, std::string> languages;
+    std::map<std::string, std::string> languages, firstWords;
+    std::set<std::string> sharedFirstWords;
     for (const auto &group : getHighlighter().languageGroups()) {
-      languages.emplace(toLowerCase(group.name), group.id);
+      const std::string title = toLowerCase(group.name);
+      languages.emplace(title, group.id);
+      const size_t space = title.find(' ');
+      if (space != std::string::npos) {
+        const auto added = firstWords.emplace(title.substr(0, space), group.id);
+        if (!added.second && added.first->second != group.id) {
+          sharedFirstWords.insert(added.first->first);
+        }
+      }
+    }
+    for (const auto &firstWord : firstWords) {
+      if (sharedFirstWords.count(firstWord.first) == 0) {
+        languages.emplace(firstWord);
+      }
     }
     return languages;
   }();
