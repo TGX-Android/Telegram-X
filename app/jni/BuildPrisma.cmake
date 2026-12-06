@@ -19,4 +19,4 @@ set_target_properties(prisma PROPERTIES
   INTERFACE_COMPILE_FEATURES ""
 )
 
-set(PRISMA_GRAMMARS "${PRISMA_DIR}/libprisma/grammars.dat")
+set(PRISMA_GRAMMARS "${PRISMA_GRAMMARS_DIR}/grammars.dat.z")

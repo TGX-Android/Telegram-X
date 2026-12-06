@@ -22,9 +22,11 @@
 #include <string>
 #include <vector>
 
+#define ZLIB_CONST
+#include <zlib.h>
+
 #include "bridge.h"
 
-// Grammars of libprisma, included into the library as they are
 __asm__(
   "  .pushsection .rodata\n"
   "  .global prisma_grammars\n"
@@ -151,10 +153,33 @@ static std::string toLowerCase (std::string text) {
   return text;
 }
 
+static std::string inflateGrammars () {
+  std::string grammars;
+  z_stream stream {};
+  if (inflateInit(&stream) != Z_OK) {
+    return grammars;
+  }
+  stream.next_in = (const Bytef *) prisma_grammars;
+  stream.avail_in = (uInt) (prisma_grammars_end - prisma_grammars);
+  char chunk[64 * 1024];
+  int result;
+  do {
+    stream.next_out = (Bytef *) chunk;
+    stream.avail_out = sizeof(chunk);
+    result = inflate(&stream, Z_NO_FLUSH);
+    grammars.append(chunk, sizeof(chunk) - stream.avail_out);
+  } while (result == Z_OK);
+  inflateEnd(&stream);
+  if (result != Z_STREAM_END) {
+    grammars.clear();
+  }
+  return grammars;
+}
+
 static const SyntaxHighlighter &getHighlighter () {
   // Grammars are parsed once, by the first thread that needs them
   static const SyntaxHighlighter highlighter {
-    std::string(prisma_grammars, prisma_grammars_end - prisma_grammars)
+    inflateGrammars()
   };
   return highlighter;
 }
