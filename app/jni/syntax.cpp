@@ -17,6 +17,7 @@
 #include <jni_utils.h>
 #include <SyntaxHighlighter.h>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -140,6 +141,15 @@ static void addRanges (
   }
 }
 
+static std::string toLowerCase (std::string text) {
+  for (char &c : text) {
+    if (c >= 'A' && c <= 'Z') {
+      c = (char) (c - 'A' + 'a');
+    }
+  }
+  return text;
+}
+
 static const SyntaxHighlighter &getHighlighter () {
   // Grammars are parsed once, by the first thread that needs them
   static const SyntaxHighlighter highlighter {
@@ -148,13 +158,47 @@ static const SyntaxHighlighter &getHighlighter () {
   return highlighter;
 }
 
+static const std::map<std::string, std::string> &getLanguagesByTitle () {
+  static const std::map<std::string, std::string> languages = [] {
+    std::map<std::string, std::string> languages;
+    for (const auto &group : getHighlighter().languageGroups()) {
+      languages.emplace(toLowerCase(group.name), group.id);
+    }
+    return languages;
+  }();
+  return languages;
+}
+
 static std::string languageOf (JNIEnv *env, jstring jlanguage) {
   // Names of languages in grammars are in lower case, and entities may have any case
-  std::string language = jni::from_jstring(env, jlanguage);
-  for (char &c : language) {
-    if (c >= 'A' && c <= 'Z') {
-      c = (char) (c - 'A' + 'a');
-    }
+  const std::string field = jni::from_jstring(env, jlanguage);
+  const char *spaces = " \t\n\r\f\v";
+  const size_t start = field.find_first_not_of(spaces);
+  if (start == std::string::npos) {
+    return std::string();
+  }
+  const size_t end = field.find_last_not_of(spaces) + 1;
+  const std::string language = toLowerCase(field.substr(start, end - start));
+  if (getHighlighter().languageName(language) != language) {
+    return language;
+  }
+  const auto &languagesByTitle = getLanguagesByTitle();
+  const auto found = languagesByTitle.find(language);
+  if (found != languagesByTitle.end()) {
+    return found->second;
+  }
+  // Names in use besides those of the grammars, the first three as the official apps take them
+  if (language == "fif") {
+    return "fift";
+  }
+  if (language == "tl-b") {
+    return "tlb";
+  }
+  if (language == "patch") {
+    return "diff";
+  }
+  if (language == "delphi") {
+    return "objectpascal";
   }
   return language;
 }
