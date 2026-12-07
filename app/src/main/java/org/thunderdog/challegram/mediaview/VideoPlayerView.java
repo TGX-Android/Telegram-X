@@ -1054,11 +1054,19 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       restartVideo();
     } else {
       Log.e(Log.TAG_VIDEO, "Unable to play video", error);
-      errorHandler.onError(error, currentItem);
+      showError(error, currentItem);
       setVideo(null);
       if (callback != null) {
         callback.onPlayError();
       }
+    }
+  }
+
+  private void showError (PlaybackException error, @Nullable MediaItem item) {
+    if (VideoDecoders.areVideoDecodersQueried()) {
+      errorHandler.onError(error, item);
+    } else {
+      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> errorHandler.onError(error, item)));
     }
   }
 

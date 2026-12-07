@@ -87,6 +87,7 @@ import me.vkryl.core.MathUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
 import tgx.player.SoftwareVideo;
+import tgx.player.SoftwareVideos;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoFailure;
 import tgx.td.Td;
@@ -2053,6 +2054,12 @@ public class MediaCellView extends ViewGroup implements
       playerView = new VideoPlayerView(getContext(), videoParentView, 0, enableCropping, (error, item) -> {
         if (callback == null || !callback.onDisplayError(error, item)) {
           boolean isGif = item != null && item.isGifType();
+          String exceededFormat = SoftwareVideos.exceededVideoFormatName(getContext(), error);
+          if (exceededFormat != null) {
+            int exceededRes = isGif ? R.string.GifPlaybackExceeds : R.string.VideoPlaybackExceeds;
+            UI.showToast(Lang.getString(exceededRes, exceededFormat), Toast.LENGTH_SHORT);
+            return;
+          }
           UI.showToast(U.isUnsupportedFormat(error) ? (isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported) : (isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError), Toast.LENGTH_SHORT);
         }
       });

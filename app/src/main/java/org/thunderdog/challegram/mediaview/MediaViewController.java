@@ -191,6 +191,7 @@ import me.vkryl.core.lambda.Destroyable;
 import me.vkryl.core.lambda.Future;
 import me.vkryl.core.lambda.RunnableData;
 import tgx.player.SoftwareVideo;
+import tgx.player.SoftwareVideos;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoFailure;
 import tgx.td.ChatId;
@@ -3482,12 +3483,25 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public boolean onDisplayError (@NonNull PlaybackException error, @Nullable MediaItem item) {
     boolean isGif = item != null && item.isGifType();
-    String info = Lang.getString(U.isUnsupportedFormat(error) ? (isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported) : (isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError));
+    String exceededFormat = SoftwareVideos.exceededVideoFormatName(context, error);
+    String info;
+    if (exceededFormat != null) {
+      int exceededRes = isGif ? R.string.GifPlaybackExceeds : R.string.VideoPlaybackExceeds;
+      info = Lang.getString(exceededRes, exceededFormat);
+    } else if (U.isUnsupportedFormat(error)) {
+      info = Lang.getString(
+        isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported
+      );
+    } else {
+      info = Lang.getString(isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError);
+    }
     showOptions(info, new int[]{R.id.btn_view, R.id.btn_cancel}, new String[]{Lang.getString(R.string.ViewVideoError), Lang.getString(R.string.Cancel)}, new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_bug_report_24, R.drawable.baseline_cancel_24}, (itemView, id) -> {
       if (id == R.id.btn_view) {
+        String decoders = SoftwareVideos.describeFailedVideoDecoders(context, error);
         showVideoLog(
           Log.toPreviewString(error) +
           "\n\n" +
+          (decoders != null ? decoders + "\n\n" : "") +
           U.getUsefulMetadata(tdlib) +
           "\n\n" +
           Log.toString(error, true)

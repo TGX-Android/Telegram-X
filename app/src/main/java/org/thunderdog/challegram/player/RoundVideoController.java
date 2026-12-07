@@ -50,6 +50,7 @@ import org.thunderdog.challegram.component.chat.MessageViewGroup;
 import org.thunderdog.challegram.component.chat.MessagesManager;
 import org.thunderdog.challegram.component.preview.FlingDetector;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGMessageVideo;
@@ -78,6 +79,8 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
 import me.vkryl.core.MathUtils;
+import tgx.player.SoftwareVideos;
+import tgx.player.VideoDecoders;
 import tgx.td.Td;
 
 @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
@@ -946,6 +949,20 @@ public class RoundVideoController extends BasePlaybackController implements
 
   @Override
   protected void displayPlaybackError (PlaybackException e) {
+    if (VideoDecoders.areVideoDecodersQueried()) {
+      showPlaybackError(e);
+    } else {
+      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> showPlaybackError(e)));
+    }
+  }
+
+  private void showPlaybackError (PlaybackException e) {
+    String exceededFormat = SoftwareVideos.exceededVideoFormatName(context, e);
+    if (exceededFormat != null) {
+      String text = Lang.getString(R.string.RoundVideoPlaybackExceeds, exceededFormat);
+      UI.showToast(text, Toast.LENGTH_SHORT);
+      return;
+    }
     UI.showToast(U.isUnsupportedFormat(e) ? R.string.VideoPlaybackUnsupported : R.string.RoundVideoPlaybackError, Toast.LENGTH_SHORT);
   }
 

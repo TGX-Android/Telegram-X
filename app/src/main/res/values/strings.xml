@@ -2694,6 +2694,9 @@
   <string name="VideoPlaybackUnsupported">Video format is not supported.</string>
   <string name="GifPlaybackError">Failed to play GIF, see logs for details.</string>
   <string name="GifPlaybackUnsupported">GIF format is not supported.</string>
+  <string name="VideoPlaybackExceeds">Failed to play video because your device can\'t decode %1$s.</string>
+  <string name="GifPlaybackExceeds">Failed to play GIF because your device can\'t decode %1$s.</string>
+  <string name="RoundVideoPlaybackExceeds">Failed to play video message because your device can\'t decode %1$s.</string>
   <string name="ViewVideoError">See logs</string>
   <string name="SoftwareVideoUnsupported">Video will play without hardware acceleration because your device can\'t decode %1$s in hardware.\n\nThis may affect playback performance and battery usage.</string>
   <string name="SoftwareVideoStartFailed">Video will play without hardware acceleration because the hardware decoder failed to start.\n\nThis may affect playback performance and battery usage.</string>

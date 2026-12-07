@@ -67,6 +67,12 @@ fun whenVideoDecodersQueried(callback: Runnable) {
 
 fun isSoftwareVideoDecoder(decoderName: String): Boolean = videoDecoders.isSoftware(decoderName)
 
+fun queriedVideoDecoders(mimeType: String): List<MediaCodecInfo> =
+  videoDecoders.queriedDecodersOf(mimeType)
+
+fun claimsVideoDecoderSize(decoder: MediaCodecInfo, width: Int, height: Int): Boolean =
+  videoDecoders.claimsSize(decoder, width, height)
+
 class VideoDecoderCache(
   private val queryDecoders: (mimeType: String) -> List<MediaCodecInfo>?,
   private val uptimeMs: () -> Long = SystemClock::uptimeMillis
@@ -141,6 +147,9 @@ class VideoDecoderCache(
     }
   }
 
+  fun queriedDecodersOf(mimeType: String): List<MediaCodecInfo> =
+    decodersByType[mimeType]?.result.orEmpty()
+
   fun isSoftware(decoderName: String): Boolean {
     // Only decoders queried before, so that the main thread never queries
     return decodersByType.values.any { cachedDecoders ->
@@ -164,7 +173,7 @@ class VideoDecoderCache(
     }
   }
 
-  private fun claimsSize(decoder: MediaCodecInfo, width: Int, height: Int): Boolean =
+  internal fun claimsSize(decoder: MediaCodecInfo, width: Int, height: Int): Boolean =
     width <= 0 || height <= 0 || claimsVideoSize(decoder, width, height)
 }
 
