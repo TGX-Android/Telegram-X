@@ -75,8 +75,11 @@ import org.thunderdog.challegram.unsorted.Settings;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import me.vkryl.android.widget.FrameLayoutFix;
 import me.vkryl.core.StringUtils;
@@ -89,6 +92,7 @@ import tgx.player.VideoDecoderChoice;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoDecoderOptions;
 import tgx.player.VideoDecoderSelector;
+import tgx.player.VideoDecoderSupport;
 import tgx.player.VideoDecoders;
 import tgx.player.VideoFailure;
 import tgx.player.VideoFailureReason;
@@ -115,7 +119,34 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   private final boolean enableCropping;
 
   public interface ErrorHandler {
-    void onError (@NonNull PlaybackException exception, @Nullable MediaItem item);
+    void onError (
+      @NonNull PlaybackException exception,
+      @Nullable MediaItem item,
+      boolean needsConnection
+    );
+  }
+
+  public static String getErrorText (
+    Context context,
+    @NonNull PlaybackException error,
+    @Nullable MediaItem item,
+    boolean needsConnection
+  ) {
+    if (needsConnection) {
+      return Lang.getString(R.string.VideoPlaybackNeedsConnection);
+    }
+    boolean isGif = item != null && item.isGifType();
+    String exceededFormat = SoftwareVideos.exceededVideoFormatName(context, error);
+    if (exceededFormat != null) {
+      int exceededRes = isGif ? R.string.GifPlaybackExceeds : R.string.VideoPlaybackExceeds;
+      return Lang.getString(exceededRes, exceededFormat);
+    }
+    if (U.isUnsupportedFormat(error)) {
+      return Lang.getString(
+        isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported
+      );
+    }
+    return Lang.getString(isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError);
   }
 
   private final ErrorHandler errorHandler;
@@ -123,11 +154,13 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   private static final class Failure {
     private final PlaybackException error;
     private final @Nullable MediaItem item;
+    private final boolean needsConnection;
     private boolean isAwaited;
 
-    private Failure (PlaybackException error, @Nullable MediaItem item) {
+    private Failure (PlaybackException error, @Nullable MediaItem item, boolean needsConnection) {
       this.error = error;
       this.item = item;
+      this.needsConnection = needsConnection;
     }
   }
 
@@ -189,6 +222,10 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   // HLS of the original that plays, while it may still give way to it
   private @Nullable HlsVideo alternativesOfOriginal;
   private boolean hasOriginalFailed;
+  private boolean isPlayingOriginal;
+
+  private @Nullable MediaItem downloadedAlternativesItem;
+  private @Nullable HlsVideo downloadedAlternatives;
 
   private final VideoDecoderSelector decoderSelector = new VideoDecoderSelector();
   private @Nullable MediaItem failedDecodersItem;
@@ -304,13 +341,28 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     // ExoPlayer plays the sound alone, without an error
     if (callback == null || currentItem == null || currentItem.isGifType() || hasWarned ||
       !tracks.containsType(C.TRACK_TYPE_VIDEO) ||
-      tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true) || replaceFailedOriginal(null)) {
+      tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) {
       return;
     }
+    if (alternativesOfOriginal != null && !VideoDecoders.areVideoDecodersQueried()) {
+      // Whether its alternatives would play is known only once the decoders are queried
+      ExoPlayer tracksPlayer = player;
+      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> {
+        if (tracksPlayer == player && player != null) {
+          checkVideoTracks(player.getCurrentTracks());
+        }
+      }));
+      return;
+    }
+    if (replaceFailedOriginal(null)) {
+      return;
+    }
+    VideoFailureReason reason = needsConnection() ?
+      VideoFailureReason.NEEDS_CONNECTION : VideoFailureReason.NO_DECODER;
     for (Tracks.Group group : tracks.getGroups()) {
       if (group.getType() == C.TRACK_TYPE_VIDEO) {
         warnOfFailure(new VideoFailure(
-          VideoFailureReason.NO_DECODER,
+          reason,
           group.getTrackFormat(0),
           null,
           null,
@@ -450,10 +502,96 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     return originalFailures.isRemembered(hlsVideo.video.video.remote.uniqueId);
   }
 
-  private static boolean canReplaceOriginal (MediaItem mediaItem, HlsVideo hlsVideo) {
-    boolean isConnectedOrUpdating = mediaItem.tdlib().isConnectedOrUpdating();
+  private static boolean allowsHls (@Nullable HlsVideo hlsVideo) {
+    return hlsVideo != null && hlsVideo.hasSupportedCodecs() &&
+      !Settings.instance().getNewSetting(Settings.SETTING_FLAG_FORCE_DISABLE_HLS_VIDEO);
+  }
+
+  private static boolean canReplaceOriginal (HlsVideo hlsVideo, boolean isConnectedOrUpdating) {
     return VideoDecoders.areVideoDecodersQueried() &&
       hlsVideo.canReplaceOriginal(VideoDecoders.getVideoDecoderSupport(), isConnectedOrUpdating);
+  }
+
+  private @Nullable HlsVideo findReplacementOfOriginal (MediaItem mediaItem, HlsVideo hlsVideo) {
+    if (canReplaceOriginal(hlsVideo, mediaItem.tdlib().isConnectedOrUpdating())) {
+      return hlsVideo;
+    }
+    return mediaItem == downloadedAlternativesItem ? downloadedAlternatives : null;
+  }
+
+  private void findDownloadedAlternatives (MediaItem mediaItem, HlsVideo hlsVideo) {
+    if (!VideoDecoders.areVideoDecodersQueried()) {
+      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> {
+        if (currentItem == mediaItem && VideoDecoders.areVideoDecodersQueried()) {
+          findDownloadedAlternatives(mediaItem, hlsVideo);
+        }
+      }));
+      return;
+    }
+    VideoDecoderSupport decoders = VideoDecoders.getVideoDecoderSupport();
+    if (!hlsVideo.canReplaceOriginal(decoders, true)) {
+      return;
+    }
+    List<TdApi.AlternativeVideo> alternatives = hlsVideo.playableVideos(decoders, false);
+    List<TdApi.File> files = new ArrayList<>();
+    for (TdApi.AlternativeVideo alternative : alternatives) {
+      files.add(alternative.video);
+      files.add(alternative.hlsFile);
+    }
+    Set<Integer> downloadedFileIds = Collections.synchronizedSet(new HashSet<>());
+    AtomicInteger remainingFiles = new AtomicInteger(files.size());
+    for (TdApi.File file : files) {
+      mediaItem.tdlib().send(new TdApi.GetFile(file.id), (result, error) -> {
+        if (result != null && TD.isFileLoaded(result)) {
+          downloadedFileIds.add(result.id);
+        }
+        if (remainingFiles.decrementAndGet() == 0) {
+          UI.post(() ->
+            setDownloadedAlternatives(mediaItem, hlsVideo, alternatives, downloadedFileIds)
+          );
+        }
+      });
+    }
+  }
+
+  private void setDownloadedAlternatives (
+    MediaItem mediaItem,
+    HlsVideo hlsVideo,
+    List<TdApi.AlternativeVideo> alternatives,
+    Set<Integer> downloadedFileIds
+  ) {
+    if (currentItem != mediaItem) {
+      return;
+    }
+    List<TdApi.AlternativeVideo> downloaded = new ArrayList<>();
+    for (TdApi.AlternativeVideo alternative : alternatives) {
+      if (downloadedFileIds.contains(alternative.video.id) &&
+        downloadedFileIds.contains(alternative.hlsFile.id)) {
+        downloaded.add(alternative);
+      }
+    }
+    downloadedAlternativesItem = mediaItem;
+    downloadedAlternatives = downloaded.isEmpty() ? null :
+      new HlsVideo(hlsVideo.video, downloaded.toArray(new TdApi.AlternativeVideo[0]));
+    if (downloadedAlternatives != null && hasOriginalFailed && isPlayingOriginal &&
+      player != null && findReplacementOfOriginal(mediaItem, hlsVideo) == downloadedAlternatives) {
+      playAlternativesOfOriginal(downloadedAlternatives, null);
+    }
+  }
+
+  private void playAlternativesOfOriginal (
+    HlsVideo replacement,
+    @Nullable PlaybackException error
+  ) {
+    Log.w(
+      Log.TAG_VIDEO,
+      "Unable to play the original video in hardware, playing its alternatives, " +
+        "remembered: %b, downloaded: %b",
+      error,
+      originalFailures.isRemembered(replacement.video.video.remote.uniqueId),
+      replacement == downloadedAlternatives
+    );
+    restartVideo();
   }
 
   private boolean replaceFailedOriginal (@Nullable PlaybackException error) {
@@ -472,16 +610,11 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         originalFailures.addSoftwareDecoder(uniqueId);
       }
     }
-    if (!canReplaceOriginal(mediaItem, hlsVideo)) {
+    HlsVideo replacement = findReplacementOfOriginal(mediaItem, hlsVideo);
+    if (replacement == null) {
       return false;
     }
-    Log.w(
-      Log.TAG_VIDEO,
-      "Unable to play the original video in hardware, playing its alternatives, remembered: %b",
-      error,
-      originalFailures.isRemembered(uniqueId)
-    );
-    restartVideo();
+    playAlternativesOfOriginal(replacement, error);
     return true;
   }
 
@@ -553,6 +686,10 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     this.currentItem = mediaItem;
     this.alternativesOfOriginal = null;
     this.hasOriginalFailed = hasOriginalFailed;
+    if (mediaItem != downloadedAlternativesItem) {
+      this.downloadedAlternativesItem = null;
+      this.downloadedAlternatives = null;
+    }
     if (isDetached) {
       return;
     }
@@ -576,19 +713,23 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       case MediaItem.TYPE_GIF: {
         HlsVideo hlsVideo = mediaItem.getHslVideo();
         TdApi.File targetFile = mediaItem.getTargetFile();
-        boolean allowsHls = hlsVideo != null && hlsVideo.hasSupportedCodecs() &&
-          !Settings.instance().getNewSetting(Settings.SETTING_FLAG_FORCE_DISABLE_HLS_VIDEO);
+        boolean allowsHls = allowsHls(hlsVideo);
         boolean isOriginalLocal =
           TD.isFileLoaded(targetFile) || targetFile.local.isDownloadingActive;
-        if (allowsHls && (!isOriginalLocal ||
-          ((hasOriginalFailed || hasFailedInHardware(hlsVideo)) &&
-            canReplaceOriginal(mediaItem, hlsVideo)))) {
-          source = U.newMediaSource(mediaItem.tdlib().id(), hlsVideo);
+        HlsVideo replacement = allowsHls && isOriginalLocal &&
+          (hasOriginalFailed || hasFailedInHardware(hlsVideo)) ?
+          findReplacementOfOriginal(mediaItem, hlsVideo) : null;
+        if (allowsHls && (!isOriginalLocal || replacement != null)) {
+          HlsVideo playedHls = replacement != null ? replacement : hlsVideo;
+          source = U.newMediaSource(mediaItem.tdlib().id(), playedHls);
           isHls = true;
         } else {
           long durationMs = mediaItem.getVideoDuration(false, TimeUnit.MILLISECONDS);
           source = U.newMediaSource(mediaItem.tdlib().id(), targetFile, TdlibFilesManager.PRIORITY_STREAMING_VIDEO, TdlibDataSource.Flag.OPTIMIZE_CHUNKS, durationMs);
           alternativesOfOriginal = allowsHls ? hlsVideo : null;
+          if (allowsHls && !mediaItem.tdlib().isConnectedOrUpdating()) {
+            findDownloadedAlternatives(mediaItem, hlsVideo);
+          }
         }
         forcePlay = mediaItem.getType() == MediaItem.TYPE_GIF;
         break;
@@ -604,6 +745,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       }
     }
 
+    isPlayingOriginal = !isHls;
     if (failedDecodersItem != mediaItem || hasFailedDecodersOfHls != isHls) {
       failedDecodersItem = mediaItem;
       hasFailedDecodersOfHls = isHls;
@@ -1009,6 +1151,13 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       error.errorCode <= PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED;
   }
 
+  private boolean needsConnection () {
+    MediaItem mediaItem = currentItem;
+    HlsVideo hlsVideo = mediaItem != null ? mediaItem.getHslVideo() : null;
+    return isPlayingOriginal && allowsHls(hlsVideo) &&
+      !mediaItem.tdlib().isConnectedOrUpdating() && canReplaceOriginal(hlsVideo, true);
+  }
+
   private boolean playByNextDecoder (PlaybackException error) {
     // ExoPlayer falls back only from decoders that fail to start
     MediaCodecInfo decoder = getFailedDecoder(error);
@@ -1072,7 +1221,11 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       restartVideo();
     } else {
       Log.e(Log.TAG_VIDEO, "Unable to play video", error);
-      Failure failure = new Failure(error, currentItem);
+      Failure failure = new Failure(
+        error,
+        currentItem,
+        isVideoDecoderError(error) && needsConnection()
+      );
       setVideo(null);
       this.failure = failure;
       showFailure(failure);
@@ -1084,13 +1237,13 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
 
   private void showFailure (Failure failure) {
     if (VideoDecoders.areVideoDecodersQueried()) {
-      errorHandler.onError(failure.error, failure.item);
+      errorHandler.onError(failure.error, failure.item, failure.needsConnection);
     } else if (!failure.isAwaited) {
       failure.isAwaited = true;
       VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> {
         failure.isAwaited = false;
         if (this.failure == failure) {
-          errorHandler.onError(failure.error, failure.item);
+          errorHandler.onError(failure.error, failure.item, failure.needsConnection);
         }
       }));
     }

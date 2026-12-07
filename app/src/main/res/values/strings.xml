@@ -2692,6 +2692,7 @@
   <string name="VideoPlaybackError">Failed to play video, see logs for details.</string>
   <string name="VideoErrorLog">Error log</string>
   <string name="VideoPlaybackUnsupported">Video format is not supported.</string>
+  <string name="VideoPlaybackNeedsConnection">This phone can\'t play this video in its original quality. Open it again once connected to watch it in a lower quality.</string>
   <string name="GifPlaybackError">Failed to play GIF, see logs for details.</string>
   <string name="GifPlaybackUnsupported">GIF format is not supported.</string>
   <string name="VideoPlaybackExceeds">Failed to play video because your device can\'t decode %1$s.</string>

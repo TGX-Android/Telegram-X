@@ -18,7 +18,8 @@ enum class VideoFailureReason {
   DROPS_FRAMES,
   NO_FRAMES,
   NO_DECODER,
-  CHOSEN_FAILED
+  CHOSEN_FAILED,
+  NEEDS_CONNECTION
 }
 
 class VideoFailure(

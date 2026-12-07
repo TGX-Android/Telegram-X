@@ -87,7 +87,6 @@ import me.vkryl.core.MathUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
 import tgx.player.SoftwareVideo;
-import tgx.player.SoftwareVideos;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoFailure;
 import tgx.td.Td;
@@ -1915,7 +1914,11 @@ public class MediaCellView extends ViewGroup implements
   // Video
 
   public interface Callback {
-    default boolean onDisplayError (@NonNull PlaybackException error, @Nullable MediaItem item) {
+    default boolean onDisplayError (
+      @NonNull PlaybackException error,
+      @Nullable MediaItem item,
+      boolean needsConnection
+    ) {
       return false;
     }
     default boolean onSoftwareVideo (MediaItem item, SoftwareVideo softwareVideo) {
@@ -2051,18 +2054,18 @@ public class MediaCellView extends ViewGroup implements
     if (playerView == null) {
       videoParentView = new CellVideoView(getContext());
       videoParentView.setLayoutParams(FrameLayoutFix.newParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-      playerView = new VideoPlayerView(getContext(), videoParentView, 0, enableCropping, (error, item) -> {
-        if (callback == null || !callback.onDisplayError(error, item)) {
-          boolean isGif = item != null && item.isGifType();
-          String exceededFormat = SoftwareVideos.exceededVideoFormatName(getContext(), error);
-          if (exceededFormat != null) {
-            int exceededRes = isGif ? R.string.GifPlaybackExceeds : R.string.VideoPlaybackExceeds;
-            UI.showToast(Lang.getString(exceededRes, exceededFormat), Toast.LENGTH_SHORT);
-            return;
+      playerView = new VideoPlayerView(
+        getContext(),
+        videoParentView,
+        0,
+        enableCropping,
+        (error, item, needsConnection) -> {
+          if (callback == null || !callback.onDisplayError(error, item, needsConnection)) {
+            String text = VideoPlayerView.getErrorText(getContext(), error, item, needsConnection);
+            UI.showToast(text, needsConnection ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
           }
-          UI.showToast(U.isUnsupportedFormat(error) ? (isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported) : (isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError), Toast.LENGTH_SHORT);
         }
-      });
+      );
       playerView.forceLooping(forceTouchMode);
       playerView.setCallback(this);
       hideStaticView = true;
