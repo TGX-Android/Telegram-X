@@ -1,14 +1,22 @@
 // Runs before the scripts of the page in every document of the carrier of a web proxy, also in
-// frames of about:blank and srcdoc, which take its origin. "__ORIGIN__", "__BRIDGE__" and
-// "__ENCODING__" are put in by WebProxyCarrier: the origin of the relay, the name of the bridge
-// object, and "binary" when messages may be ArrayBuffers or "base64" when they cross as strings.
-// The CSP is the boundary; the shims take away what the CSP doesn't cover or what a bug of the
-// engine could leave open, and can't be replaced by the page.
+// frames of about:blank and srcdoc, which take its origin; on old WebView only at the start of the
+// document of the bridge, which the app fetches itself. "__BRIDGE__", "__INJECTED__",
+// "__ENCODING__", "__TOKEN__", "__RECEIVER__" and __POLICY__ are put in by WebProxyCarrier,
+// "__ENCODING__" on new WebView by the flavor that makes the bridge: the name of the bridge object
+// for the page, the name under which WebView injects the object of the app, the same on new
+// WebView, "binary" when messages may be ArrayBuffers or "base64" when they cross as strings, on
+// old WebView the token that signs each message of this document and the name of the function
+// that takes the replies of the app, and the CSP. The CSP is the boundary; the shims take away
+// what the CSP doesn't cover or what a bug of the engine could leave open, and can't be replaced
+// by the page.
 (function () {
   'use strict';
-  var origin = '__ORIGIN__';
   var name = '__BRIDGE__';
+  var injectedName = '__INJECTED__';
   var encoding = '__ENCODING__';
+  var token = '__TOKEN__';
+  var receiver = '__RECEIVER__';
+  var policy = __POLICY__;
   var w = window;
   var isTop = false;
   try {
@@ -17,21 +25,14 @@
   }
   var defineProperty = Object.defineProperty;
   var freeze = Object.freeze;
-  var injected = w[name];
-  // The bridge exists only in the top document: the listener injects it into every frame of the
-  // origin as a plain writable property
+  var injected = w[injectedName];
+  // The bridge exists only in the top document; the object of addJavascriptInterface stays
   try {
-    delete w[name];
+    delete w[injectedName];
   } catch (e) {
   }
 
   // A CSP from the start of the document, independent of the headers of the response
-  var host = origin.replace(/^https:\/\//, '');
-  var policy = "default-src 'none'; base-uri 'none'; child-src 'none'; " +
-    'connect-src https://' + host + ' wss://' + host + "; font-src 'none'; " +
-    "form-action 'none'; frame-src 'none'; img-src 'none'; manifest-src 'none'; " +
-    "media-src 'none'; object-src 'none'; script-src 'unsafe-inline'; style-src 'none'; " +
-    "worker-src 'none'";
   var document = w.document;
   function meta(httpEquiv, content) {
     var element = document.createElement('meta');
@@ -98,8 +99,13 @@
     return;
   }
 
-  // The bridge of the top document: frozen, with postMessage of strings and binary data only
-  var post = injected.postMessage.bind(injected);
+  // The bridge of the top document: frozen, with postMessage of strings and binary data only; on
+  // old WebView each message is signed by the token, which frames, also of other origins, can't
+  // read, so the app takes only messages of this document
+  var postRaw = injected.postMessage.bind(injected);
+  var post = token ? function (value) {
+    postRaw(token + value);
+  } : postRaw;
   var handler = null;
   var ArrayBuffer = w.ArrayBuffer;
   var isView = ArrayBuffer.isView;
@@ -139,15 +145,22 @@
       post('t' + value);
     }
   }
-  injected.onmessage = function (event) {
-    var data = event.data;
+  function receive(data) {
     if (encoding === 'base64' && typeof data === 'string') {
       data = data.charAt(0) === 'b' ? fromBase64(data.substring(1)) : data.substring(1);
     }
     if (typeof handler === 'function') {
       handler({data: data});
     }
-  };
+  }
+  if (receiver) {
+    // Old WebView: the app calls it by evaluateJavascript in the top document
+    defineProperty(w, receiver, {value: receive, writable: false, configurable: false});
+  } else {
+    injected.onmessage = function (event) {
+      receive(event.data);
+    };
+  }
   var bridge = {};
   defineProperty(bridge, 'postMessage', {value: postMessage, enumerable: true});
   defineProperty(bridge, 'onmessage', {

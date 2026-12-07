@@ -26,17 +26,21 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
 import org.drinkless.tdlib.TdApi
+import org.json.JSONObject
 import org.thunderdog.challegram.config.Config
 import org.thunderdog.challegram.tool.UI
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.Charset
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.HttpsURLConnection
 
-/**
- * One carrier of a web proxy: a hidden web view of its own, with the profile of its account in
- * the network of the moment where WebView has profiles, see [WebProxyCarriers.takeProfile], that
- * loads the relay page of [address] once and carries messages between it and [host]. Everything
- * runs on the main thread, where WebView keeps its views. Any failure destroys the web view and is
- * reported once by [Host.onFailed].
- */
+/** A hidden web view of a web proxy on the main thread; any failure is reported once */
 class WebProxyCarrier(
   context: Context,
   private val address: CarrierAddress,
@@ -58,6 +62,10 @@ class WebProxyCarrier(
 
   private val webView = WebView(context.applicationContext)
   private val hasProfile = tgx.flavor.setWebProxyProfile(webView, profile)
+  private val userAgent = webView.settings.userAgentString
+  /** Old WebView: the hardening that the app puts at the start of the document of the bridge */
+  @Volatile private var documentScript: String? = null
+  private val isDocumentRequested = AtomicBoolean()
   private var bridge: CarrierBridge? = null
   private var document: Any? = null
   private val toPage = ArrayDeque<ByteArray>()
@@ -75,21 +83,31 @@ class WebProxyCarrier(
     webView.webChromeClient = Chrome()
     webView.setDownloadListener { _, _, _, _, _ -> }
     val script = context.assets.open("webproxy/hardening.js").bufferedReader().use { it.readText() }
-      .replace("__ORIGIN__", address.origin)
       .replace("__BRIDGE__", bridgeName)
-    bridge = tgx.flavor.installWebProxyBridge(webView, address.origin, bridgeName, script,
-      object : CarrierBridge.Listener {
-        override fun onMessage(
-          text: String?,
-          data: ByteArray?,
-          isMainFrame: Boolean,
-          document: Any
-        ) {
-          onPageMessage(text, data, isMainFrame, document)
-        }
-      })
+      .replace("__POLICY__", JSONObject.quote(policy(address.host)))
+    val listener = object : CarrierBridge.Listener {
+      override fun onMessage(text: String?, data: ByteArray?, isMainFrame: Boolean, document: Any) {
+        onPageMessage(text, data, isMainFrame, document)
+      }
+    }
+    if (!Config.ENABLE_TEST_HOOKS || !testOldWebView) {
+      bridge = tgx.flavor.installWebProxyBridge(webView, address.origin, bridgeName,
+        script.replace("__INJECTED__", bridgeName).replace("__TOKEN__", "")
+          .replace("__RECEIVER__", ""), listener)
+    }
+    if (bridge == null && WebProxyCarriers.isSupported()) {
+      // Old WebView, without scripts of the document start or the web message listener, see
+      // "Old WebView" in design.md
+      val injected = "_" + randomName()
+      val token = randomName()
+      val receiver = "_" + randomName()
+      documentScript = script.replace("__INJECTED__", injected)
+        .replace("__ENCODING__", "base64")
+        .replace("__TOKEN__", token)
+        .replace("__RECEIVER__", receiver)
+      bridge = JavascriptBridge(webView, injected, token, receiver, listener)
+    }
     if (bridge == null) {
-      // TODO the ways of old WebView and of Android 4.x, see "Old WebView" in design.md
       fail(TdApi.WebProxyCarrierErrorUnsupported())
     } else {
       webView.loadUrl(address.url)
@@ -227,6 +245,82 @@ class WebProxyCarrier(
     }
   }
 
+  private fun intercept(url: String, isMainFrame: Boolean?): WebResourceResponse? {
+    // Old WebView: only the first document, with the hardening; isMainFrame is null before 5.0
+    val documentScript = documentScript
+    val requestUrl = url.substringBefore('#')
+    if (documentScript != null &&
+      (isMainFrame == true || requestUrl == address.requestUrl || !isDocumentRequested.get())
+    ) {
+      if (requestUrl != address.requestUrl || !isDocumentRequested.compareAndSet(false, true)) {
+        isDocumentRequested.set(true)
+        UI.post { fail(TdApi.WebProxyCarrierErrorLoadFailed("document")) }
+        return forbidden()
+      }
+      return fetchDocument(requestUrl, documentScript)
+    }
+    return if (address.isAllowedRequest(url)) null else forbidden()
+  }
+
+  private fun fetchDocument(url: String, script: String): WebResourceResponse {
+    // Old WebView runs no script before the page's own: the CSP and the hardening go at its start
+    val html = try {
+      readDocument(url)
+    } catch (e: IOException) {
+      null
+    }
+    if (html == null) {
+      UI.post { fail(TdApi.WebProxyCarrierErrorLoadFailed("document")) }
+      return forbidden()
+    }
+    val policy = policy(address.host)
+    val start = DOCTYPE.find(html)?.range?.last?.plus(1) ?: 0
+    val document = html.substring(0, start) +
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"$policy\"><script>$script</script>" +
+      html.substring(start)
+    val body = ByteArrayInputStream(document.toByteArray(Charsets.UTF_8))
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      val headers = mapOf(
+        "Content-Security-Policy" to policy,
+        "X-DNS-Prefetch-Control" to "off",
+        "Cache-Control" to "no-store"
+      )
+      WebResourceResponse("text/html", "utf-8", 200, "OK", headers, body)
+    } else {
+      WebResourceResponse("text/html", "utf-8", body)
+    }
+  }
+
+  private fun readDocument(url: String): String? {
+    // The document of the bridge by HTTPS of the platform, without cookies, cache or redirects
+    val connection = URL(url).openConnection() as? HttpsURLConnection ?: return null
+    try {
+      connection.instanceFollowRedirects = false
+      connection.useCaches = false
+      connection.connectTimeout = DOCUMENT_TIMEOUT_MS
+      connection.readTimeout = DOCUMENT_TIMEOUT_MS
+      connection.setRequestProperty("User-Agent", userAgent)
+      connection.setRequestProperty("Accept", "text/html")
+      val type = connection.contentType
+      if (connection.responseCode != HttpURLConnection.HTTP_OK || type == null ||
+        !type.startsWith("text/html")
+      ) {
+        return null
+      }
+      val charset = CHARSET.find(type)?.groupValues?.get(1)?.trim()?.let {
+        try {
+          Charset.forName(it)
+        } catch (e: IllegalArgumentException) {
+          null
+        }
+      } ?: Charsets.UTF_8
+      val bytes = connection.inputStream.use { readAtMost(it, MAX_DOCUMENT_BYTES) } ?: return null
+      return String(bytes, charset)
+    } finally {
+      connection.disconnect()
+    }
+  }
+
   private inner class Client : WebViewClient() {
     @TargetApi(Build.VERSION_CODES.N)
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -241,7 +335,7 @@ class WebProxyCarrier(
 
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-      fail(TdApi.WebProxyCarrierErrorLoadFailed("navigation"))
+      fail(TdApi.WebProxyCarrierErrorLoadFailed("navigation by url"))
       return true
     }
 
@@ -249,26 +343,17 @@ class WebProxyCarrier(
     override fun shouldInterceptRequest(
       view: WebView,
       request: WebResourceRequest
-    ): WebResourceResponse? =
-      if (address.isAllowedRequest(request.url.toString())) {
-        null
-      } else {
-        forbidden()
-      }
+    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame)
 
     @Deprecated("Deprecated in Java")
     override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? =
-      if (address.isAllowedRequest(url)) {
-        null
-      } else {
-        forbidden()
-      }
+      intercept(url, null)
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
       // The canonical URL loads once: a reload or another document fails the carrier
       pagesStarted++
       if (pagesStarted > 1 || url == null || !address.isCanonical(url)) {
-        fail(TdApi.WebProxyCarrierErrorLoadFailed("navigation"))
+        fail(TdApi.WebProxyCarrierErrorLoadFailed("page"))
       }
     }
 
@@ -386,7 +471,10 @@ class WebProxyCarrier(
     }
 
     override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
-      // Messages of the console may hold anything of the page, the capability too
+      // Messages of the console may hold the capability: only test builds pass them on
+      if (Config.ENABLE_TEST_HOOKS) {
+        testConsoleListener?.invoke(consoleMessage.message() + " @" + consoleMessage.lineNumber())
+      }
       return true
     }
   }
@@ -396,12 +484,53 @@ class WebProxyCarrier(
     @JvmStatic
     var testFirstMessageListener: ((Long) -> Unit)? = null
 
+    /** Test hook: messages of the console of pages of carriers, with their lines */
+    @JvmStatic
+    var testConsoleListener: ((String) -> Unit)? = null
+
+    /** Test hook: the way of old WebView also where WebView has everything */
+    @JvmStatic
+    var testOldWebView = false
+
     /** The largest message either way, above the 1 MiB frames of tproxy-server */
     const val MAX_MESSAGE_BYTES = 2 * 1024 * 1024
     const val MAX_QUEUED_MESSAGES = 4096
     const val MAX_QUEUED_BYTES = 8L * 1024 * 1024
     private const val CLOSE_MESSAGE = "{\"t\":\"close\"}"
     private const val CLOSE_DELAY_MS = 200L
+    private const val MAX_DOCUMENT_BYTES = 1024 * 1024
+    private const val DOCUMENT_TIMEOUT_MS = 15_000
+    private val DOCTYPE = Regex("^\\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE)
+    private val CHARSET = Regex("charset=([^;]+)", RegexOption.IGNORE_CASE)
+
+    private fun policy(host: String): String =
+      // The CSP of a carrier: connections only to its host, nothing else loads
+      "default-src 'none'; base-uri 'none'; child-src 'none'; " +
+        "connect-src https://$host wss://$host; font-src 'none'; form-action 'none'; " +
+        "frame-src 'none'; img-src 'none'; manifest-src 'none'; media-src 'none'; " +
+        "object-src 'none'; script-src 'unsafe-inline'; style-src 'none'; worker-src 'none'"
+
+    private fun readAtMost(input: InputStream, limit: Int): ByteArray? {
+      // Null when there's more
+      val output = ByteArrayOutputStream()
+      val buffer = ByteArray(8192)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) {
+          return output.toByteArray()
+        }
+        output.write(buffer, 0, count)
+        if (output.size() > limit) {
+          return null
+        }
+      }
+    }
+
+    private fun randomName(): String {
+      val bytes = ByteArray(16)
+      SecureRandom().nextBytes(bytes)
+      return bytes.joinToString("") { "%02x".format(it) }
+    }
 
     private fun encodeText(bridge: CarrierBridge, text: String): String =
       if (bridge.isBinary) text else "t$text"

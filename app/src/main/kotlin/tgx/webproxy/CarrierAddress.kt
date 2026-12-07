@@ -15,6 +15,9 @@ class CarrierAddress private constructor(
     return url == this.url
   }
 
+  /** The canonical URL as a request has it, without its fragment */
+  val requestUrl: String = url.substringBefore('#')
+
   fun isAllowedRequest(url: String): Boolean {
     // Requests of the page, by their URL as WebView shows it
     val uri = parse(url) ?: return false
