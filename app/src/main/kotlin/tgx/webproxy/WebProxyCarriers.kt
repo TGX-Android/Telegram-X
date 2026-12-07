@@ -1,5 +1,6 @@
 package tgx.webproxy
 
+import android.os.Build
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.thunderdog.challegram.telegram.Tdlib
@@ -35,6 +36,12 @@ object WebProxyCarriers {
   private var temporary: Key? = null
 
   private val ignored = Client.ResultHandler { }
+
+  @JvmStatic
+  fun isSupported(): Boolean {
+    // A bridge that pages can't reach by reflection: addJavascriptInterface from Android 4.2
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1
+  }
 
   @JvmStatic
   fun open(tdlib: Tdlib, carrier: TdApi.WebProxyCarrier) {

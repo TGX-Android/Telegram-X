@@ -1887,6 +1887,9 @@
   <string name="HttpProxyTransparentHint">Enable if server supports transparent TCP connections via HTTP CONNECT method.\n\nWhen supported, it may improve connection speed dramatically. Try changing this option if this proxy doesn\'t work.</string>
   <string name="ProxyHttp">HTTP %1$s</string>
   <string name="ProxyTorNetwork">Tor Network %1$s</string>
+  <string name="ProxyWeb">Web %1$s</string>
+  <string name="WebProxy">Web Proxy</string>
+  <string name="AddWebProxy">Add Web Proxy</string>
   <string name="ProxyUsernameHint">Username</string>
   <string name="ProxyPasswordHint">Password</string>
   <string name="ProxySecretHint">Secret</string>
@@ -1895,6 +1898,7 @@
   <string name="ProxyError">Error</string>
   <string name="ProxyErrorDirect">Problems detected</string>
   <string name="ProxyChecking">Checking…</string>
+  <string name="ProxyNotChecked">Not checked</string>
   <string name="ProxyNoLocalNetworkAccess">No access to local network</string>
   <string name="LocalNetworkAlert">Telegram X can\'t connect to the proxy %1$s on your local network until you allow it to access devices there.</string>
   <string name="LocalNetworkAlertSettings">Telegram X can\'t connect to the proxy %1$s on your local network until you allow it to access devices there.\n\nTo allow it:\n• Tap **App Info**\n• Tap **Permissions**\n• Tap **Nearby devices**\n• Tap **Allow**</string>
@@ -1908,6 +1912,9 @@
   <string name="ProxyOther">Other settings</string>
   <string name="UseProxyServer">Server</string>
   <string name="UseProxyPort">Port</string>
+  <string name="UseProxyDomain">Domain</string>
+  <string name="UseProxyPath">Path (optional)</string>
+  <string name="ProxyPath">Path</string>
   <string name="ProxySettings">Proxy settings</string>
   <string name="ProxyAutoSwitch">Switch automatically</string>
   <string name="ProxyAutoSwitchHint">Automatically try different connections when the app takes too long to connect. This may increase the time needed to establish connection on weak networks.</string>
@@ -2988,6 +2995,7 @@
   <string name="ProxyReorderByPing">Reorder by ping</string>
   <string name="ProxyRemove">Remove proxy</string>
   <string name="ProxyEdit">Edit proxy</string>
+  <string name="ProxyCheck">Check connection</string>
   <string name="ProxyRemoveInfo">Delete this proxy configuration?</string>
   <string name="ErrorUsersTooFew">You can\'t add the selected users to groups because of their privacy settings.</string>
   <string name="SyncContacts">Sync Contacts</string>
@@ -5334,6 +5342,21 @@
   <string name="RequestToJoinGroupInfo">This group accepts new members only after they are being accepted by admins.</string>
   <string name="RequestToJoinChannelInfo">This channel accepts new subscribers only after they are approved by its admins.</string>
   <string name="ProxyLinkUnsupported">Proxy link is invalid.</string>
+  <string name="WebProxyUnsupported">Web proxies need Android 4.2 or newer.</string>
+  <string name="WebProxyRisks">A web proxy opens a hidden web page, which on this phone has risks:</string>
+  <string name="WebProxyRiskRendererInApp">The page runs inside Telegram X, so a flaw of WebView would let a hostile proxy reach the app.</string>
+  <string name="WebProxyRiskSharedProfile">The page shares the browser storage of Telegram X, where it can keep data that links your connections.</string>
+  <string name="WebProxyRiskLateHardening">WebView can\'t protect the app before the scripts of the page start.</string>
+  <string name="WebProxyRiskBridgeInFrames">WebView can\'t keep frames of the page away from the connection.</string>
+  <string name="WebProxyRiskRemovedByUpdate">An update of %1$s removes this.</string>
+  <string name="WebProxyRiskAbsentFromAndroid">Phones with Android %1$s or newer don\'t have this.</string>
+  <string name="WebProxyRisksRemovedByUpdate">An update of %1$s removes these.</string>
+  <string name="WebProxyRisksAbsentFromAndroid">Phones with Android %1$s or newer don\'t have these.</string>
+  <string name="WebProxyProtected">Telegram X opens the hidden page of a web proxy in an isolated process with its own storage, so a flaw of WebView wouldn\'t let a hostile proxy reach the app. Keep %1$s updated to stay protected.</string>
+  <string name="WebProxyNeedsUpdate">Update %1$s to turn this proxy on.</string>
+  <string name="WebProxyUpdate">Update %1$s</string>
+  <string name="WebProxyWebView">Android System WebView</string>
+  <string name="WebProxyProceed">Proceed Anyway</string>
 
   <string name="ScamMark">SCAM</string>
   <string name="FakeMark">FAKE</string>

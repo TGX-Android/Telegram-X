@@ -4,6 +4,8 @@ package tgx.webproxy
 data class WebViewCapabilities(
   /** Package of the current provider of WebView, null when unknown */
   val packageName: String?,
+  /** Its name for the user, e.g. "Android System WebView" or "Chrome", null when unknown */
+  val name: String?,
   /** Its version, e.g. "142.0.7444.0", or of the engine in its user agent on Android 4.x */
   val version: String?,
   /** The renderer runs in a sandboxed process apart from the app */

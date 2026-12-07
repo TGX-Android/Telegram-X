@@ -18,6 +18,8 @@ fun webViewCapabilities(context: Context): WebViewCapabilities {
   val webView = WebViewCompat.getCurrentWebViewPackage(context)
   return WebViewCapabilities(
     packageName = webView?.packageName,
+    // By its own information, which needs no visibility of the package
+    name = webView?.applicationInfo?.loadLabel(context.packageManager)?.toString(),
     version = webView?.versionName,
     isRendererApart = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROCESS) &&
       WebViewCompat.isMultiProcessEnabled(),

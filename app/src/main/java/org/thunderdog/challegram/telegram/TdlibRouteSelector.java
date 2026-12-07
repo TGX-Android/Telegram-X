@@ -50,6 +50,12 @@ public class TdlibRouteSelector implements Comparator<Settings.Proxy> {
   public TdlibRouteSelector (Tdlib tdlib) {
     this.tdlib = tdlib;
     this.routes = Settings.instance().getAvailableProxies();
+    // Web proxies take no part in the automatic choice: each ping of one opens a web view
+    for (int i = routes.size() - 1; i >= 0; i--) {
+      if (routes.get(i).isWeb()) {
+        routes.remove(i);
+      }
+    }
     this.routes.add(0, Settings.Proxy.noProxy(true));
     this.cancellationSignal = new CancellationSignal();
     routes.sort(this);

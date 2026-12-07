@@ -21,6 +21,7 @@ fun webViewCapabilities(context: Context): WebViewCapabilities {
   val engine = agent?.let { Regex("(Chrome|AppleWebKit)/([0-9.]+)").find(it) }
   return WebViewCapabilities(
     packageName = null,
+    name = null,
     version = engine?.let { "${it.groupValues[1]} ${it.groupValues[2]}" },
     isRendererApart = false,
     hasProfiles = false,

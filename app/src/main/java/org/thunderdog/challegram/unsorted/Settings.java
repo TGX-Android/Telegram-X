@@ -4698,6 +4698,9 @@ public class Settings {
   private static final String KEY_PROXY_ITEM_PREFIX = "proxy_item_";
   // type:byte[] description: Proxy configuration (constructor, server, port, ?username, ?password)
   private static final String KEY_PROXY_PREFIX_CONFIG = KEY_PROXY_ITEM_PREFIX + "config_"; // + proxy_id
+  // type:byte[] description: Web proxy configuration (constructor, server, port, path, secret),
+  // apart from other proxies, because older builds remove configurations they can't read
+  private static final String KEY_WEB_PROXY_PREFIX_CONFIG = "web_proxy_config_"; // + proxy_id
   // type:long   description: Last connection time (in milliseconds)
   @Deprecated
   private static final String KEY_PROXY_PREFIX_CONNECTION_TIME = KEY_PROXY_ITEM_PREFIX + "time_"; // + proxy_id + "_" + accountId
@@ -4759,7 +4762,9 @@ public class Settings {
    * @return Number of available proxy configurations
    */
   public int getAvailableProxyCount () {
-    return (int) pmc.getSizeByPrefix(KEY_PROXY_PREFIX_CONFIG);
+    long count = pmc.getSizeByPrefix(KEY_PROXY_PREFIX_CONFIG);
+    count += pmc.getSizeByPrefix(KEY_WEB_PROXY_PREFIX_CONFIG);
+    return (int) count;
   }
 
   /**
@@ -4854,7 +4859,11 @@ public class Settings {
    */
   public @Nullable Proxy getProxyConfig (int proxyId) {
     if (proxyId != PROXY_ID_NONE) {
-      Proxy proxy = readProxy(proxyId, pmc.getByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId), null);
+      byte[] data = pmc.getByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId);
+      if (data == null) {
+        data = pmc.getByteArray(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
+      }
+      Proxy proxy = readProxy(proxyId, data, null);
       if (proxy == null) {
         Log.e("Configuration unavailable, proxyId:%d", proxyId);
       }
@@ -4913,6 +4922,11 @@ public class Settings {
           type = http;
           break;
         }
+        case Proxy.TYPE_WEB: {
+          String path = blob.readString();
+          type = new TdApi.ProxyTypeWeb(path, blob.readString());
+          break;
+        }
         default:
           throw new UnsupportedOperationException(Integer.toString(typeId));
       }
@@ -4931,6 +4945,7 @@ public class Settings {
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return ((TdApi.ProxyTypeHttp) type).username;
       case TdApi.ProxyTypeMtproto.CONSTRUCTOR:
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
         return null;
       default: {
         Td.assertProxyType_40673e07();
@@ -4946,6 +4961,7 @@ public class Settings {
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return ((TdApi.ProxyTypeHttp) type).password;
       case TdApi.ProxyTypeMtproto.CONSTRUCTOR:
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
         return null;
       default: {
         Td.assertProxyType_40673e07();
@@ -4962,6 +4978,8 @@ public class Settings {
         return 2;
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return 3;
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
+        return 4;
       default:
         Td.assertProxyType_40673e07();
         throw Td.unsupported(type);
@@ -4976,6 +4994,8 @@ public class Settings {
         return Proxy.TYPE_MTPROTO;
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return Proxy.TYPE_HTTP;
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
+        return Proxy.TYPE_WEB;
       default:
         Td.assertProxyType_40673e07();
         throw Td.unsupported(type);
@@ -5014,6 +5034,14 @@ public class Settings {
 
         break;
       }
+      case Proxy.TYPE_WEB: {
+        TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+
+        size += Blob.sizeOf(web.path != null ? web.path : "", true);
+        size += Blob.sizeOf(web.secret != null ? web.secret : "", true);
+
+        break;
+      }
     }
 
     blob = new Blob(size);
@@ -5039,6 +5067,14 @@ public class Settings {
 
         writeProxyCredentials(blob, http.username, http.password);
         blob.writeByte((byte) (http.httpOnly ? 1 : 0));
+
+        break;
+      }
+      case Proxy.TYPE_WEB: {
+        TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+
+        blob.writeString(web.path != null ? web.path : "");
+        blob.writeString(web.secret != null ? web.secret : "");
 
         break;
       }
@@ -5073,12 +5109,20 @@ public class Settings {
   public int getExistingProxyId (@NonNull TdApi.Proxy proxy) {
     final byte[] data = serializeProxy(proxy);
     if (data != null) {
-      String existingKey = pmc.findByValue(KEY_PROXY_PREFIX_CONFIG, data);
+      final String configPrefix = getProxyConfigPrefix(proxy.type);
+      String existingKey = pmc.findByValue(configPrefix, data);
       if (existingKey != null) {
-        return StringUtils.parseInt(existingKey.substring(KEY_PROXY_PREFIX_CONFIG.length()));
+        return StringUtils.parseInt(existingKey.substring(configPrefix.length()));
       }
     }
     return PROXY_ID_NONE;
+  }
+
+  private static String getProxyConfigPrefix (@NonNull TdApi.ProxyType type) {
+    if (type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR) {
+      return KEY_WEB_PROXY_PREFIX_CONFIG;
+    }
+    return KEY_PROXY_PREFIX_CONFIG;
   }
 
   public void trackSuccessfulConnection (int proxyId, long timestampMs, long resultMs, boolean isPing) {
@@ -5112,6 +5156,7 @@ public class Settings {
    */
   public int addOrUpdateProxy (@NonNull TdApi.Proxy proxy, @Nullable String proxyDescription, boolean setAsCurrent, int existingProxyId) {
     final byte[] data = serializeProxy(proxy);
+    final String configPrefix = getProxyConfigPrefix(proxy.type);
     final int proxyId;
     if (proxyDescription != null) {
       proxyDescription = proxyDescription.trim();
@@ -5126,17 +5171,23 @@ public class Settings {
 
     if (existingProxyId != PROXY_ID_NONE) {
       proxyId = existingProxyId;
-      editor.putByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId, data);
+      // A proxy edited into a web proxy or back moves to the key of its type
+      if (configPrefix.equals(KEY_PROXY_PREFIX_CONFIG)) {
+        editor.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
+      } else {
+        editor.remove(KEY_PROXY_PREFIX_CONFIG + proxyId);
+      }
+      editor.putByteArray(configPrefix + proxyId, data);
     } else {
-      String existingKey = pmc.findByValue(KEY_PROXY_PREFIX_CONFIG, data);
+      String existingKey = pmc.findByValue(configPrefix, data);
       if (existingKey != null) {
-        proxyId = StringUtils.parseInt(existingKey.substring(KEY_PROXY_PREFIX_CONFIG.length()));
+        proxyId = StringUtils.parseInt(existingKey.substring(configPrefix.length()));
         abort = availableProxyId == proxyId && (proxySettings & PROXY_FLAG_ENABLED) != 0;
       } else {
         proxyId = getInt(KEY_PROXY_LAST_ID, PROXY_ID_NONE) + 1;
 
         editor.putInt(KEY_PROXY_LAST_ID, proxyId); // incrementing
-        editor.putByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId, data);
+        editor.putByteArray(configPrefix + proxyId, data);
         editor.removeByPrefix(KEY_PROXY_PREFIX_CONNECTION_TIME + proxyId);
         isNewAdd = true;
       }
@@ -5201,12 +5252,16 @@ public class Settings {
 
     pmc.edit();
     pmc.remove(KEY_PROXY_PREFIX_CONFIG + proxyId);
+    pmc.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
     pmc.removeByPrefix(KEY_PROXY_PREFIX_CONNECTION_TIME + proxyId);
     pmc.apply();
 
     if (availableProxyId == proxyId) {
       int newProxyId = PROXY_ID_NONE;
       String firstConfigKey = pmc.findFirst(KEY_PROXY_PREFIX_CONFIG);
+      if (firstConfigKey == null) {
+        firstConfigKey = pmc.findFirst(KEY_WEB_PROXY_PREFIX_CONFIG);
+      }
       if (firstConfigKey != null) {
         int i = firstConfigKey.lastIndexOf('_');
         if (i != -1) {
@@ -5260,7 +5315,8 @@ public class Settings {
     @IntDef({
       TYPE_SOCKS5,
       TYPE_MTPROTO,
-      TYPE_HTTP
+      TYPE_HTTP,
+      TYPE_WEB
     })
     public @interface Type {
     }
@@ -5268,6 +5324,7 @@ public class Settings {
     private static final int TYPE_SOCKS5 = 1;
     private static final int TYPE_MTPROTO = 2;
     private static final int TYPE_HTTP = 3;
+    private static final int TYPE_WEB = 4;
 
     private static final int ORDER_UNSET = -1;
 
@@ -5314,11 +5371,18 @@ public class Settings {
       return proxy != null && canUseForCalls(proxy.type);
     }
 
+    public boolean isWeb () {
+      return proxy != null && proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR;
+    }
+
     public CharSequence getName () {
       if (proxy == null) {
         return null;
       }
-      final String name = StringUtils.isEmpty(description) ? proxy.server + ":" + proxy.port : description;
+      String name = description;
+      if (StringUtils.isEmpty(name)) {
+        name = proxy.server + ":" + proxy.port;
+      }
       int stringRes;
       switch (proxy.type.getConstructor()) {
         case TdApi.ProxyTypeSocks5.CONSTRUCTOR: {
@@ -5336,6 +5400,15 @@ public class Settings {
         case TdApi.ProxyTypeHttp.CONSTRUCTOR:
           stringRes = R.string.ProxyHttp;
           break;
+        case TdApi.ProxyTypeWeb.CONSTRUCTOR: {
+          // The port is always 443, and the path is a part of the address
+          TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+          if (StringUtils.isEmpty(description)) {
+            name = StringUtils.isEmpty(web.path) ? proxy.server : proxy.server + "/" + web.path;
+          }
+          stringRes = R.string.ProxyWeb;
+          break;
+        }
         default:
           Td.assertProxyType_40673e07();
           throw Td.unsupported(proxy.type);
@@ -5482,6 +5555,23 @@ public class Settings {
           } catch (IllegalArgumentException ignored) {
           }
         }
+      }
+    }
+    for (final LevelDB.Entry entry : pmc.find(KEY_WEB_PROXY_PREFIX_CONFIG)) {
+      String id = entry.key().substring(KEY_WEB_PROXY_PREFIX_CONFIG.length());
+      int proxyId = StringUtils.parseInt(id);
+      if (proxyId <= PROXY_ID_NONE) {
+        continue;
+      }
+      if (blob == null)
+        blob = new Blob();
+      Proxy proxy = readProxy(proxyId, entry.asByteArray(), blob);
+      if (proxy != null) {
+        proxy.order = order != null ? ArrayUtils.indexOf(order, proxyId) : Proxy.ORDER_UNSET;
+        proxies.add(proxy);
+      } else {
+        Log.w("Removing web proxy configuration, because it cannot be read, proxyId:%d", proxyId);
+        removeProxy(proxyId);
       }
     }
     Collections.sort(proxies);

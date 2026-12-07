@@ -122,6 +122,7 @@
   <item type="id" name="edit_proxy_username" />
   <item type="id" name="edit_proxy_password" />
   <item type="id" name="edit_proxy_secret" />
+  <item type="id" name="edit_proxy_path" />
 
   <item type="id" name="controller_msgTranslate" />
   <item type="id" name="controller_simplePager" />
@@ -558,6 +559,8 @@
   <item type="id" name="btn_cancel" />
   <item type="id" name="btn_clear" />
   <item type="id" name="btn_removeProxy" />
+  <item type="id" name="btn_checkProxy" />
+  <item type="id" name="btn_updateWebView" />
   <item type="id" name="btn_save" />
   <item type="id" name="btn_blockedSenders" />
   <item type="id" name="btn_sessions" />
@@ -627,6 +630,7 @@
   <item type="id" name="btn_proxySocks5" />
   <item type="id" name="btn_proxyTelegram" />
   <item type="id" name="btn_proxyHttp" />
+  <item type="id" name="btn_proxyWeb" />
   <item type="id" name="btn_proxyQr" />
   <item type="id" name="btn_showAdvanced" />
   <item type="id" name="btn_fullScreenAlerts" />

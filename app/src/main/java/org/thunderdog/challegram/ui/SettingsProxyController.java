@@ -276,7 +276,7 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       return;
     }
     int proxyId = info.id;
-    if (info.pingMs == Settings.PROXY_TIME_UNSET) {
+    if (info.pingMs == Settings.PROXY_TIME_UNSET && !info.isWeb()) {
       pingProxy(info, false);
     }
     if (proxyId == effectiveProxyId) {
@@ -284,7 +284,8 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
         case ConnectionState.CONNECTED: {
           if (proxyLocked) {
             out.value = Lang.getString(R.string.network_Connecting);
-          } else if (info.pingMs == Settings.PROXY_TIME_UNSET || info.pingMs == Settings.PROXY_TIME_LOADING) {
+          } else if ((info.pingMs == Settings.PROXY_TIME_UNSET && !info.isWeb()) ||
+            info.pingMs == Settings.PROXY_TIME_LOADING) {
             out.value = Lang.getString(R.string.ProxyChecking);
             out.colorId = ColorId.textLink;
             out.connected = true;
@@ -316,6 +317,8 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
           out.value = Lang.getString(R.string.network_Connecting);
           break;
       }
+    } else if (info.pingMs == Settings.PROXY_TIME_UNSET && info.isWeb()) {
+      out.value = Lang.getString(R.string.ProxyNotChecked);
     } else if (tdlib.connectionState() == ConnectionState.WAITING_FOR_NETWORK) {
       out.value = Lang.getString(R.string.ProxyChecking);
     } else if (info.pingMs >= 0) {
@@ -363,6 +366,8 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     proxy.isLocalNetworkBlocked = isBlocked;
     if (isBlocked) {
       proxy.pingMs = Settings.PROXY_TIME_EMPTY;
+    } else if (proxy.isWeb()) {
+      proxy.pingMs = Settings.PROXY_TIME_UNSET;
     } else {
       pingProxy(proxy, true);
     }
@@ -498,7 +503,9 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     for (Settings.Proxy proxy : proxies) {
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(newProxyItem(proxy));
-      pingProxy(proxy, true);
+      if (!proxy.isWeb()) {
+        pingProxy(proxy, true);
+      }
     }
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
 
@@ -714,6 +721,13 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     IntList colors = new IntList(3);
     IntList icons = new IntList(3);
 
+    if (proxy.isWeb()) {
+      ids.append(R.id.btn_checkProxy);
+      strings.append(R.string.ProxyCheck);
+      icons.append(R.drawable.baseline_sync_24);
+      colors.append(OptionColor.NORMAL);
+    }
+
     ids.append(R.id.btn_editProxy);
     strings.append(R.string.ProxyEdit);
     icons.append(R.drawable.baseline_edit_24);
@@ -749,6 +763,9 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
             UI.copyText(url, R.string.CopiedLink);
           }
         });
+      } else if (id == R.id.btn_checkProxy) {
+        pingProxy(proxy, true);
+        adapter.updateValuedSettingByPosition(indexOfProxy(proxy.id));
       } else if (id == R.id.btn_editProxy) {
         EditProxyController c = new EditProxyController(context, tdlib);
         c.setArguments(new EditProxyController.Args(proxy));
@@ -761,11 +778,14 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
   }
 
   private void pingProxies () {
+    // Web proxies only by the user's action: each ping of one opens a web view
     if (isDestroyed())
       return;
     pingProxy(noProxy, true);
     for (Settings.Proxy proxy : proxies) {
-      pingProxy(proxy, true);
+      if (!proxy.isWeb()) {
+        pingProxy(proxy, true);
+      }
     }
   }
 

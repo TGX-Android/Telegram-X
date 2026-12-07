@@ -236,6 +236,11 @@ public class Config {
 
   public static final boolean ALLOW_DEBUG_DC = BuildConfig.DEBUG || BuildConfig.EXPERIMENTAL;
 
+  // When an update of WebView that surely exists for this Android removes a risk of web proxies,
+  // true doesn't let a web proxy be turned on before the update, false warns and lets the user
+  // proceed, see WebProxyRisks
+  public static final boolean WEB_PROXY_NEEDS_WEBVIEW_UPDATE = false;
+
   public static final boolean DEBUG_DISABLE_DOWNLOAD = false; // BuildConfig.DEBUG;
   public static final boolean DEBUG_DISABLE_IMAGES = false; // BuildConfig.DEBUG;
 

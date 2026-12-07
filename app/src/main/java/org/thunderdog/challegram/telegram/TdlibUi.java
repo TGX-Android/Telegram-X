@@ -164,6 +164,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -194,6 +195,11 @@ import tgx.td.Td;
 import tgx.td.TdConstants;
 import tgx.td.TdExt;
 import tgx.td.data.MessageWithProperties;
+import tgx.flavor.Flavor;
+import tgx.webproxy.WebProxyCarriers;
+import tgx.webproxy.WebProxyRisk;
+import tgx.webproxy.WebProxyRisks;
+import tgx.webproxy.WebViewCapabilities;
 
 public class TdlibUi extends Handler {
   private final Tdlib tdlib;
@@ -3653,6 +3659,9 @@ public class TdlibUi extends Handler {
         TdApi.Proxy proxy = ((TdApi.InternalLinkTypeProxy) linkType).proxy;
         if (isSupportedProxy(proxy)) {
           openProxyAlert(context, proxy);
+        } else if (proxy != null && proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR) {
+          String text = Lang.getString(R.string.WebProxyUnsupported);
+          showLinkTooltip(tdlib, R.drawable.baseline_warning_24, text, openParameters);
         } else {
           showLinkTooltip(tdlib, R.drawable.baseline_warning_24, Lang.getString(R.string.ProxyLinkUnsupported), openParameters);
         }
@@ -4427,8 +4436,11 @@ public class TdlibUi extends Handler {
   }
 
   private static boolean isSupportedProxy (@Nullable TdApi.Proxy proxy) {
-    // Web proxies need a relay page in a hidden web view, which the app doesn't have
-    return proxy != null && proxy.type.getConstructor() != TdApi.ProxyTypeWeb.CONSTRUCTOR;
+    if (proxy == null) {
+      return false;
+    }
+    return proxy.type.getConstructor() != TdApi.ProxyTypeWeb.CONSTRUCTOR ||
+      WebProxyCarriers.isSupported();
   }
 
   public void openProxyAlert (TdlibDelegate context, @Nullable TdApi.Proxy proxy) {
@@ -4439,7 +4451,20 @@ public class TdlibUi extends Handler {
       // unsupported proxy
       return;
     }
-    String proxyDescription = newProxyDescription(proxy.server, Integer.toString(proxy.port)).toString();
+    final String proxyDescription;
+    if (proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR) {
+      StringBuilder desc = new StringBuilder("<b>");
+      desc.append(Lang.getString(R.string.UseProxyDomain));
+      desc.append(":</b> ");
+      desc.append(TextUtils.htmlEncode(proxy.server));
+      String path = ((TdApi.ProxyTypeWeb) proxy.type).path;
+      if (!StringUtils.isEmpty(path)) {
+        addProxyField(desc, Lang.getString(R.string.ProxyPath), TextUtils.htmlEncode(path));
+      }
+      proxyDescription = desc.toString();
+    } else {
+      proxyDescription = newProxyDescription(proxy.server, Integer.toString(proxy.port)).toString();
+    }
 
     final SpannableStringBuilder msg = Strings.buildHtml(proxyDescription);
     msg.insert(0, "\n\n");
@@ -4452,20 +4477,39 @@ public class TdlibUi extends Handler {
       msg.append("\n\n");
       msg.append(Lang.getString(R.string.EnableProxyAlertHintMtproto));
     }
-    IntList ids = new IntList(3);
-    StringList strings = new StringList(3);
-    IntList icons = new IntList(3);
-    IntList colors = new IntList(3);
+    final WebProxyWarning warning;
+    if (proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR) {
+      warning = newWebProxyWarning(context.context());
+    } else {
+      warning = null;
+    }
+    if (warning != null) {
+      msg.append("\n\n");
+      msg.append(warning.text);
+    }
+    IntList ids = new IntList(4);
+    StringList strings = new StringList(4);
+    IntList icons = new IntList(4);
+    IntList colors = new IntList(4);
 
-    ids.append(R.id.btn_addProxy);
-    strings.append(R.string.ProxyEnable);
-    icons.append(R.drawable.baseline_security_24);
-    colors.append(ViewController.OptionColor.BLUE);
+    if (warning == null || !warning.needsUpdate) {
+      ids.append(R.id.btn_addProxy);
+      strings.append(R.string.ProxyEnable);
+      icons.append(R.drawable.baseline_security_24);
+      colors.append(ViewController.OptionColor.BLUE);
+    }
 
     ids.append(R.id.btn_save);
     strings.append(R.string.ProxySaveForLater);
     icons.append(R.drawable.baseline_playlist_add_24);
     colors.append(ViewController.OptionColor.NORMAL);
+
+    if (warning != null && warning.updatePackageName != null) {
+      ids.append(R.id.btn_updateWebView);
+      strings.append(Lang.getString(R.string.WebProxyUpdate, warning.webViewName));
+      icons.append(R.drawable.baseline_system_update_24);
+      colors.append(ViewController.OptionColor.NORMAL);
+    }
 
     ids.append(R.id.btn_cancel);
     strings.append(R.string.Cancel);
@@ -4478,9 +4522,106 @@ public class TdlibUi extends Handler {
         requestLocalNetworkAccess(c);
       } else if (id == R.id.btn_save) {
         Settings.instance().addOrUpdateProxy(proxy, null, false);
+      } else if (id == R.id.btn_updateWebView) {
+        Intents.openGooglePlay(warning.updatePackageName);
       }
       return true;
     });
+  }
+
+  public static class WebProxyWarning {
+    public final CharSequence text;
+    public final String webViewName;
+    public final @Nullable String updatePackageName;
+    public final boolean hasRisks, needsUpdate;
+
+    private WebProxyWarning (
+      CharSequence text,
+      String webViewName,
+      @Nullable String updatePackageName,
+      boolean hasRisks,
+      boolean needsUpdate
+    ) {
+      this.text = text;
+      this.webViewName = webViewName;
+      this.updatePackageName = updatePackageName;
+      this.hasRisks = hasRisks;
+      this.needsUpdate = needsUpdate;
+    }
+  }
+
+  public static WebProxyWarning newWebProxyWarning (Context context) {
+    return newWebProxyWarning(context, Flavor.webViewCapabilities(context));
+  }
+
+  public static WebProxyWarning newWebProxyWarning (
+    Context context,
+    WebViewCapabilities capabilities
+  ) {
+    List<WebProxyRisk> risks = WebProxyRisks.of(context, capabilities);
+    String webViewName = capabilities.getName();
+    if (StringUtils.isEmpty(webViewName)) {
+      webViewName = Lang.getString(R.string.WebProxyWebView);
+    }
+    boolean isProtected = risks.isEmpty();
+    Map<String, List<WebProxyRisk>> groups = new LinkedHashMap<>();
+    for (WebProxyRisk risk : risks) {
+      String remedy = risk.isRemovedByUpdate() ? "update" : risk.getAbsentFromAndroid();
+      List<WebProxyRisk> group = groups.get(remedy);
+      if (group == null) {
+        group = new ArrayList<>();
+        groups.put(remedy, group);
+      }
+      group.add(risk);
+    }
+    StringBuilder text = new StringBuilder();
+    if (isProtected) {
+      text.append(Lang.getString(R.string.WebProxyProtected, webViewName));
+    } else {
+      text.append(Lang.getString(R.string.WebProxyRisks));
+    }
+    boolean canUpdate = false;
+    for (List<WebProxyRisk> group : groups.values()) {
+      text.append('\n');
+      for (WebProxyRisk risk : group) {
+        text.append("\n• ").append(Lang.getString(getWebProxyRiskRes(risk.getKind())));
+      }
+      WebProxyRisk first = group.get(0);
+      boolean isSingle = group.size() == 1;
+      text.append('\n');
+      if (first.isRemovedByUpdate()) {
+        int res = isSingle ?
+          R.string.WebProxyRiskRemovedByUpdate :
+          R.string.WebProxyRisksRemovedByUpdate;
+        text.append(Lang.getString(res, webViewName));
+        canUpdate = true;
+      } else {
+        int res = isSingle ?
+          R.string.WebProxyRiskAbsentFromAndroid :
+          R.string.WebProxyRisksAbsentFromAndroid;
+        text.append(Lang.getString(res, first.getAbsentFromAndroid()));
+      }
+    }
+    boolean needsUpdate = canUpdate && Config.WEB_PROXY_NEEDS_WEBVIEW_UPDATE;
+    if (needsUpdate) {
+      text.append("\n\n").append(Lang.getString(R.string.WebProxyNeedsUpdate, webViewName));
+    }
+    String packageName = canUpdate ? capabilities.getPackageName() : null;
+    return new WebProxyWarning(text, webViewName, packageName, !risks.isEmpty(), needsUpdate);
+  }
+
+  private static @StringRes int getWebProxyRiskRes (WebProxyRisk.Kind kind) {
+    switch (kind) {
+      case RENDERER_IN_APP:
+        return R.string.WebProxyRiskRendererInApp;
+      case SHARED_PROFILE:
+        return R.string.WebProxyRiskSharedProfile;
+      case LATE_HARDENING:
+        return R.string.WebProxyRiskLateHardening;
+      case BRIDGE_IN_FRAMES:
+        return R.string.WebProxyRiskBridgeInFrames;
+    }
+    throw new IllegalArgumentException(kind.name());
   }
 
   // Delete account on server
@@ -4714,22 +4855,32 @@ public class TdlibUi extends Handler {
     boolean needInstallTor = needTor && !U.isAppInstalled(U.PACKAGE_TOR);*/
 
     boolean showShowQr = tdlib.allowQrLoginCamera();
+    boolean showWeb = WebProxyCarriers.isSupported();
 
-    IntList ids = new IntList(showShowQr ? 4 : 3);
-    StringList strings = new StringList(showShowQr ? 4 : 3);
+    IntList ids = new IntList(5);
+    StringList strings = new StringList(5);
 
     ids.append(R.id.btn_proxyTelegram);
     ids.append(R.id.btn_proxySocks5);
     ids.append(R.id.btn_proxyHttp);
+    if (showWeb) {
+      ids.append(R.id.btn_proxyWeb);
+    }
 
     if (needProxyHint) {
       strings.append(R.string.AddMtprotoProxy);
       strings.append(R.string.AddSocks5Proxy);
       strings.append(R.string.AddHttpProxy);
+      if (showWeb) {
+        strings.append(R.string.AddWebProxy);
+      }
     } else {
       strings.append(R.string.MtprotoProxy);
       strings.append(R.string.Socks5Proxy);
       strings.append(R.string.HttpProxy);
+      if (showWeb) {
+        strings.append(R.string.WebProxy);
+      }
     }
 
     if (showShowQr) {
@@ -4749,6 +4900,10 @@ public class TdlibUi extends Handler {
       } else if (id == R.id.btn_proxyHttp) {
         EditProxyController e = new EditProxyController(context.context(), context.tdlib());
         e.setArguments(new EditProxyController.Args(EditProxyController.MODE_HTTP));
+        c.navigateTo(e);
+      } else if (id == R.id.btn_proxyWeb) {
+        EditProxyController e = new EditProxyController(context.context(), context.tdlib());
+        e.setArguments(new EditProxyController.Args(EditProxyController.MODE_WEB));
         c.navigateTo(e);
       } else if (id == R.id.btn_proxyQr) {
         postDelayed(() -> c.openInAppCamera(new ViewController.CameraOpenOptions().ignoreAnchor(true).noTrace(true).allowSystem(false).optionalMicrophone(true).qrModeSubtitle(R.string.ScanQRFullSubtitleProxy).mode(CameraController.MODE_QR).qrCodeListener((qrCode) -> {
