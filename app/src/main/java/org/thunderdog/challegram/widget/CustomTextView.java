@@ -70,11 +70,17 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
               quoteLineColorId = ColorId.blockQuoteLine;
   @Nullable
   private ThemeDelegate forcedTheme;
+  private boolean canCopyContent = true;
   private final Text.ClickCallback clickCallback = new Text.ClickCallback() {
     @Nullable
     @Override
     public ThemeDelegate getForcedTheme (View view, Text text) {
       return forcedTheme;
+    }
+
+    @Override
+    public boolean canCopyContent () {
+      return canCopyContent;
     }
   };
   private int linkFlags = Text.ENTITY_FLAGS_NONE;
@@ -372,6 +378,10 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
 
   public void setForcedTheme (@Nullable ThemeDelegate theme) {
     this.forcedTheme = theme;
+  }
+
+  public void setCanCopyContent (boolean canCopyContent) {
+    this.canCopyContent = canCopyContent;
   }
 
   @Override

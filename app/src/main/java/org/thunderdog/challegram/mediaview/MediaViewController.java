@@ -1428,6 +1428,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       case MODE_SIMPLE: {
         boolean isVisible = item.getCaption() != null;
         if (isVisible) {
+          TdApi.Message message = item.getMessage();
+          ((CustomTextView) captionView).setCanCopyContent(message == null || message.canBeSaved);
           ((CustomTextView) captionView).setText(item.getCaption().text, item.getCaptionEntities(), false);
           if (!animated && !this.isCaptionVisible) {
             this.isCaptionVisible = true;
