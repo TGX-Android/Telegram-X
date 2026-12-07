@@ -4684,13 +4684,7 @@ public class TD {
 
     final DownloadManager downloadManager = (DownloadManager) AppContext.get().getSystemService(Context.DOWNLOAD_SERVICE);
     String name = destFile.getName();
-    String mimeType = file.mimeType;
-    if (StringUtils.isEmpty(mimeType)) {
-      String extension = U.getExtension(name);
-      if (!StringUtils.isEmpty(extension)) {
-        mimeType = TGMimeType.mimeTypeForExtension(extension);
-      }
-    }
+    String mimeType = U.resolveFileMimeType(destFile.getPath(), file.mimeType);
     if (StringUtils.isEmpty(name)) {
       if (StringUtils.isEmpty(mimeType)) {
         name = "file";
@@ -4700,7 +4694,8 @@ public class TD {
     }
     if (downloadManager != null) {
       final String nameFinal = name;
-      final String mimeTypeFinal = mimeType;
+      final String mimeTypeFinal =
+        StringUtils.isEmpty(mimeType) ? "application/octet-stream" : mimeType;
       try {
         downloadManager.addCompletedDownload(nameFinal, nameFinal, true, mimeTypeFinal, destFile.getAbsolutePath(), destFile.length(), true);
       } catch (Throwable t) {

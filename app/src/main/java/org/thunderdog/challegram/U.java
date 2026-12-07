@@ -2603,11 +2603,27 @@ public class U {
       }
     }
     try {
-      return MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(path));
+      return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
     } catch (Throwable t) {
       Log.w("Cannot resolver mimeType, path: %s", t, path);
     }
     return null;
+  }
+
+  public static @Nullable String resolveFileMimeType (String path, @Nullable String mimeType) {
+    String extension = getExtension(path);
+    String resolvedMimeType = resolveMimeType(path, extension);
+    if (!StringUtils.isEmpty(resolvedMimeType)) {
+      return resolvedMimeType;
+    }
+    if (mimeType != null && !"apk".equalsIgnoreCase(extension)) {
+      int end = mimeType.indexOf(';');
+      String baseType = (end != -1 ? mimeType.substring(0, end) : mimeType).trim();
+      if ("application/vnd.android.package-archive".equalsIgnoreCase(baseType)) {
+        return null;
+      }
+    }
+    return mimeType;
   }
 
   public static void replaceItems (final RecyclerView.Adapter<?> adapter, final int oldItemCount) {

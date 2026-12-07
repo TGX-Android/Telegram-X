@@ -371,10 +371,7 @@ public class Intents {
 
   private static boolean openFile (final BaseActivity context, final File file, @Nullable String mimeTypeRaw, final boolean isRetry) {
     if (!isRetry) {
-      String newMimeType = U.resolveMimeType(file.getPath());
-      if (!StringUtils.isEmpty(newMimeType)) {
-        mimeTypeRaw = newMimeType;
-      }
+      mimeTypeRaw = U.resolveFileMimeType(file.getPath(), mimeTypeRaw);
     }
     final String mimeType = mimeTypeRaw;
     if (context.permissions().requestReadExternalStorage(file, granted -> {
