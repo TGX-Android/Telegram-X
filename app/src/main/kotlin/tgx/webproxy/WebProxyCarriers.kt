@@ -14,6 +14,8 @@ import org.thunderdog.challegram.unsorted.AppContext
 import org.thunderdog.challegram.unsorted.Settings
 import tgx.flavor.startUpWebView
 import java.io.File
+import java.net.IDN
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -29,12 +31,8 @@ object WebProxyCarriers {
     override fun hashCode(): Int = accountId * 31 + carrierId
   }
 
-  /**
-   * One carrier of one instance of TDLib, which gives ids anew: data of TDLib on its way to the
-   * main thread, drained by one runnable while it isn't empty, and messages of the page that TDLib
-   * hasn't taken yet
-   */
-  private class Inbox {
+  /** One carrier of one instance of TDLib, which gives ids anew */
+  private class Inbox(val temporaryKey: String?) {
     val data = ConcurrentLinkedQueue<ByteArray>()
     val isScheduled = AtomicBoolean()
     val toTdlib = AtomicInteger()
@@ -80,7 +78,15 @@ object WebProxyCarriers {
   @JvmStatic
   fun open(tdlib: Tdlib, carrier: TdApi.WebProxyCarrier) {
     val key = Key(tdlib.id(), carrier.id)
-    val inbox = Inbox()
+    val temporaryKey = if (carrier.isTemporary) {
+      temporaryKey(tdlib.id(), carrier.origin, carrier.pathPrefix)
+    } else {
+      null
+    }
+    if (temporaryKey != null) {
+      temporaryErrors.remove(temporaryKey)
+    }
+    val inbox = Inbox(temporaryKey)
     inboxes[key] = inbox
     UI.post {
       // WebView missing, disabled or being updated
@@ -355,6 +361,54 @@ object WebProxyCarriers {
     if (temporary == key) {
       temporary = null
     }
+    inbox.temporaryKey?.let {
+      temporaryErrors[it] = TemporaryError(error, SystemClock.uptimeMillis())
+    }
     tdlib.sendOptional(TdApi.ReportWebProxyCarrierError(key.carrierId, error), ignored)
+  }
+
+  private class TemporaryError(val error: TdApi.WebProxyCarrierError, val uptimeMillis: Long)
+
+  private val temporaryErrors = ConcurrentHashMap<String, TemporaryError>()
+
+  private fun temporaryKey(accountId: Int, origin: String, pathPrefix: String): String =
+    "$accountId $origin$pathPrefix".lowercase(Locale.ROOT)
+
+  @JvmStatic
+  fun onTemporaryError(
+    accountId: Int,
+    carrier: TdApi.WebProxyCarrier,
+    error: TdApi.WebProxyCarrierError
+  ) {
+    val key = temporaryKey(accountId, carrier.origin, carrier.pathPrefix)
+    temporaryErrors[key] = TemporaryError(error, SystemClock.uptimeMillis())
+  }
+
+  @JvmStatic
+  fun temporaryError(
+    accountId: Int,
+    proxy: TdApi.Proxy,
+    uptimeMillis: Long
+  ): TdApi.WebProxyCarrierError? {
+    // TDLib answers a test only with WEB_PROXY_CARRIER_FAILED, whatever the app reported
+    val type = proxy.type as? TdApi.ProxyTypeWeb ?: return null
+    val pathPrefix = if (type.path.isEmpty()) "/" else "/${type.path}/"
+    val origin = "https://${originHost(proxy.server)}"
+    val last = temporaryErrors[temporaryKey(accountId, origin, pathPrefix)]
+    return if (last != null && last.uptimeMillis >= uptimeMillis) last.error else null
+  }
+
+  private fun originHost(server: String): String {
+    // As TDLib makes the origin of a carrier of the server
+    var host = server.trim()
+    if (host.startsWith("https://", ignoreCase = true)) {
+      host = host.substring("https://".length)
+    }
+    host = host.removeSuffix(".").lowercase(Locale.ROOT)
+    return try {
+      IDN.toASCII(host).lowercase(Locale.ROOT)
+    } catch (e: IllegalArgumentException) {
+      host
+    }
   }
 }

@@ -4713,6 +4713,8 @@ public class Settings {
   private static final String KEY_PROXY_PREFIX_LAST_CONNECTION = KEY_PROXY_ITEM_PREFIX + "connect_";
   // type:long[] description: {time pong received, ping value}
   private static final String KEY_PROXY_PREFIX_LAST_PING = KEY_PROXY_ITEM_PREFIX + "ping_";
+  // type:long description: Last time TDLib was connected through the proxy (in milliseconds)
+  private static final String KEY_PROXY_PREFIX_LAST_USE = KEY_PROXY_ITEM_PREFIX + "used_";
 
   public static final int PROXY_FLAG_ENABLED = 1;
   public static final int PROXY_FLAG_USE_FOR_CALLS = 1 << 1;
@@ -4721,6 +4723,7 @@ public class Settings {
   public static final int PROXY_FLAG_SWITCH_ALLOW_DIRECT = 1 << 4;
   public static final int PROXY_FLAG_LOCAL_NETWORK_REQUESTED = 1 << 5;
   public static final int PROXY_FLAG_LOCAL_NETWORK_DENIED = 1 << 6;
+  public static final int PROXY_FLAG_CHECK_AUTOMATICALLY = 1 << 7;
 
   public static final int PROXY_ID_UNKNOWN = -1;
   public static final int PROXY_ID_NONE = 0;
@@ -4779,7 +4782,7 @@ public class Settings {
    * @return Current proxy flags.
    */
   public int getProxySettings () {
-    return pmc.getByte(KEY_PROXY_SETTINGS, (byte) 0);
+    return pmc.getByte(KEY_PROXY_SETTINGS, (byte) 0) & 0xFF;
   }
 
   /**
@@ -5142,6 +5145,21 @@ public class Settings {
     }
   }
 
+  public void trackProxyUse (int proxyId, long timestampMs) {
+    if (proxyId <= Settings.PROXY_ID_UNKNOWN) {
+      throw new IllegalArgumentException(Integer.toString(proxyId));
+    }
+    pmc.putLong(KEY_PROXY_PREFIX_LAST_USE + proxyId, timestampMs);
+  }
+
+  public long getProxyLastUseTime (int proxyId) {
+    // Earlier versions kept only the times of connections
+    long[] lastConnection = pmc.getLongArray(KEY_PROXY_PREFIX_LAST_CONNECTION + proxyId);
+    long lastConnectionTime = lastConnection != null && lastConnection.length > 0 ?
+      lastConnection[0] : 0;
+    return Math.max(pmc.getLong(KEY_PROXY_PREFIX_LAST_USE + proxyId, 0), lastConnectionTime);
+  }
+
   public int addOrUpdateProxy (@NonNull TdApi.Proxy proxy, @Nullable String proxyDescription, boolean setAsCurrent) {
     return addOrUpdateProxy(proxy, proxyDescription, setAsCurrent, PROXY_ID_NONE);
   }
@@ -5172,6 +5190,10 @@ public class Settings {
 
     if (existingProxyId != PROXY_ID_NONE) {
       proxyId = existingProxyId;
+      if (!Arrays.equals(pmc.getByteArray(configPrefix + proxyId), data)) {
+        editor.remove(KEY_PROXY_PREFIX_LAST_USE + proxyId);
+        editor.remove(KEY_PROXY_PREFIX_LAST_CONNECTION + proxyId);
+      }
       if (configPrefix.equals(KEY_PROXY_PREFIX_CONFIG)) {
         editor.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
       } else {
@@ -5254,6 +5276,7 @@ public class Settings {
     pmc.remove(KEY_PROXY_PREFIX_CONFIG + proxyId);
     pmc.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
     pmc.removeByPrefix(KEY_PROXY_PREFIX_CONNECTION_TIME + proxyId);
+    pmc.remove(KEY_PROXY_PREFIX_LAST_USE + proxyId);
     pmc.apply();
 
     if (availableProxyId == proxyId) {
@@ -5367,6 +5390,10 @@ public class Settings {
     public int pingErrorCount;
     public int winState;
     public boolean isLocalNetworkBlocked;
+    public long siteMs = PROXY_TIME_UNSET;
+    public int siteStatus;
+    public int siteCount;
+    public @Nullable TdApi.WebProxyCarrierError checkCarrierError;
 
     public Proxy (int id, @Nullable TdApi.Proxy proxy, @Nullable String description) {
       if (id != PROXY_ID_NONE && proxy == null)

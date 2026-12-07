@@ -451,6 +451,14 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   @Override
   @UiThread
   public void onUiStateChanged (int newState) {
+    if (newState == UI.State.PAUSED) {
+      // The process may be killed in background before TDLib leaves the proxy
+      for (TdlibAccount account : accounts) {
+        if (account.hasTdlib(true)) {
+          account.tdlib().trackProxyUse();
+        }
+      }
+    }
     boolean hasUi = newState != UI.State.DESTROYED && newState != UI.State.UNKNOWN;
     if (this.hasUi != hasUi) {
       this.hasUi = hasUi;

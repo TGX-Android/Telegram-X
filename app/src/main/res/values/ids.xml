@@ -450,6 +450,7 @@
   <item type="id" name="btn_session" />
   <item type="id" name="btn_toggleErrors" />
   <item type="id" name="btn_sortByPing" />
+  <item type="id" name="btn_checkProxiesAutomatically" />
   <item type="id" name="session_time" />
   <item type="id" name="session_icon" />
   <item type="id" name="session_device" />

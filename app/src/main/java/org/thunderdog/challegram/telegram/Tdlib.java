@@ -1327,6 +1327,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR:
       case TdApi.AuthorizationStateClosed.CONSTRUCTOR:
         this.connectionState = ConnectionState.UNKNOWN;
+        trackProxyUse(false);
         break;
     }
     final @Status int newStatus = authorizationStatus();
@@ -6497,14 +6498,41 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private volatile @Nullable String effectiveProxyServer;
   private volatile boolean isLocalNetworkBlocked;
 
+  private volatile int connectedProxyId = Settings.PROXY_ID_UNKNOWN;
+
+  @TdlibThread
+  private void trackProxyUse (boolean isConnected) {
+    trackProxyUse();
+    connectedProxyId = isConnected ? effectiveProxyId : Settings.PROXY_ID_UNKNOWN;
+    trackProxyUse();
+  }
+
+  @AnyThread
+  void trackProxyUse () {
+    int proxyId = connectedProxyId;
+    if (proxyId != Settings.PROXY_ID_UNKNOWN) {
+      Settings.instance().trackProxyUse(proxyId, System.currentTimeMillis());
+    }
+  }
+
   @TdlibThread
   private void setEffectiveProxyId (int proxyId, @Nullable TdApi.Proxy proxy) {
     if (this.effectiveProxyId != proxyId) {
+      trackProxyUse(false);
       boolean hadProxy = this.effectiveProxyId > Settings.PROXY_ID_NONE;
       boolean hasProxy = proxyId > Settings.PROXY_ID_NONE;
       this.effectiveProxyId = proxyId;
       if (hadProxy != hasProxy && connectionState == ConnectionState.CONNECTING) {
         notifyConnectionDisplayStatusChanged();
+      }
+      if (isConnectedOrUpdating()) {
+        // TDLib doesn't report a reconnection shorter than 0.3 s
+        runOnTdlibThread(() -> {
+          if (effectiveProxyId == proxyId && connectedProxyId == Settings.PROXY_ID_UNKNOWN &&
+            isConnectedOrUpdating()) {
+            trackProxyUse(true);
+          }
+        }, 1.0, false);
       }
     }
     this.effectiveProxyServer = proxy != null ? proxy.server : null;
@@ -6805,6 +6833,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       }
       TdApi.WebProxyCarrierError error = new TdApi.WebProxyCarrierErrorPaused();
       holder.client.send(new TdApi.ReportWebProxyCarrierError(carrier.id, error), silentHandler());
+      if (carrier.isTemporary) {
+        WebProxyCarriers.onTemporaryError(accountId, carrier, error);
+      }
     }
     Log.i(
       Log.TAG_ACCOUNTS,
@@ -9410,6 +9441,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (this.connectionState != state) {
       int prevState = this.connectionState;
       this.connectionState = state;
+      boolean wasConnected =
+        prevState == ConnectionState.CONNECTED || prevState == ConnectionState.UPDATING;
+      if (wasConnected != isConnectedOrUpdating()) {
+        trackProxyUse(isConnectedOrUpdating());
+      }
       updateLocalNetworkAccess();
       if (state == ConnectionState.CONNECTED || state == ConnectionState.WAITING_FOR_NETWORK) {
         final long connectionLossTime = this.connectionLossTime;
