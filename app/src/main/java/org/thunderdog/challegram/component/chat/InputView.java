@@ -49,6 +49,9 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import android.widget.LinearLayout;
 
 import androidx.annotation.DrawableRes;
@@ -128,6 +131,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import me.vkryl.android.AnimatorUtils;
@@ -187,6 +191,11 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   }
 
   private SelectionChangeListener selectionChangeListener;
+
+  // Identifies only direction marks inserted automatically by this InputView.
+  private static final class AutoDirectionMarkSpan { }
+
+  private boolean isNormalizingDirectionMarks;
   private boolean actionModeVisibility = true;
   private ActionMode currentActionMode;
   private boolean hasSelection;
@@ -232,7 +241,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       }
 
       @Override
-      public void afterTextChanged (Editable s) { }
+      public void afterTextChanged (Editable s) {
+        normalizeDirectionMarks(s);
+      }
     });
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1581,7 +1592,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   protected InputConnection createInputConnection (EditorInfo editorInfo) {
     InputConnection ic = super.createInputConnection(editorInfo);
     if (isCaptionEditing()) {
-      return ic;
+      return wrapDirectionMarkInputConnection(ic);
     }
     String[] mimeTypes = new String[] {
       "image/webp",
@@ -1711,7 +1722,174 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
         return true;  // return true if succeeded
       };
-    return InputWrapperWrapper.createWrapper(ic, editorInfo, callback);
+    return wrapDirectionMarkInputConnection(InputWrapperWrapper.createWrapper(ic, editorInfo, callback));
+  }
+
+  private @Nullable InputConnection wrapDirectionMarkInputConnection (@Nullable InputConnection connection) {
+    if (connection == null) {
+      return null;
+    }
+    return new InputConnectionWrapper(connection, false) {
+      @Override
+      public boolean commitText (CharSequence text, int newCursorPosition) {
+        boolean committed = super.commitText(text, newCursorPosition);
+        normalizeDirectionMarks(getText());
+        return committed;
+      }
+
+      @Override
+      public boolean finishComposingText () {
+        boolean finished = super.finishComposingText();
+        normalizeDirectionMarks(getText());
+        return finished;
+      }
+    };
+  }
+
+  // Checks whether the active keyboard subtype uses a right-to-left language or script
+  private boolean isRtlKeyboardActive () {
+    InputMethodManager inputMethodManager =
+      (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+    if (inputMethodManager == null) {
+      return false;
+    }
+
+    InputMethodSubtype subtype = inputMethodManager.getCurrentInputMethodSubtype();
+    if (subtype == null) {
+      return false;
+    }
+
+    final String languageTag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ?
+      subtype.getLanguageTag() : subtype.getLocale();
+    if (TextUtils.isEmpty(languageTag)) {
+      return false;
+    }
+
+    final Locale locale;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      locale = Locale.forLanguageTag(languageTag.replace('_', '-'));
+    } else {
+      String language = languageTag.replace('_', '-').split("-", 2)[0];
+      locale = new Locale(language);
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+      return TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL;
+    }
+
+    // Fallback for API 16, where TextUtils.getLayoutDirectionFromLocale is unavailable.
+    final String language = locale.getLanguage();
+    return "ar".equals(language) || "ckb".equals(language) || "dv".equals(language) ||
+      "fa".equals(language) || "he".equals(language) || "iw".equals(language) ||
+      "ku".equals(language) || "ps".equals(language) || "prs".equals(language) ||
+      "sd".equals(language) || "ug".equals(language) || "ur".equals(language) ||
+      "yi".equals(language);
+  }
+
+  private void normalizeDirectionMarks (@Nullable Editable editable) {
+    if (editable == null || isNormalizingDirectionMarks) {
+      return;
+    }
+
+    isNormalizingDirectionMarks = true;
+    try {
+      if (!isRtlKeyboardActive()) {
+        removeAutoDirectionMarks(editable);
+        return;
+      }
+
+      final int length = editable.length();
+      if (length == 0) {
+        return;
+      }
+
+      final ArrayList<Integer> insertPositions = new ArrayList<>();
+      int lineStart = 0;
+      while (lineStart < length) {
+        int lineEnd = lineStart;
+        while (lineEnd < length && editable.charAt(lineEnd) != '\n' && editable.charAt(lineEnd) != '\r') {
+          lineEnd++;
+        }
+
+        boolean hasDirectionMark = false;
+        int firstLtrOffset = -1;
+        boolean hasRtlAfterLtr = false;
+        for (int i = lineStart; i < lineEnd;) {
+          int codePoint = Character.codePointAt(editable, i);
+          byte directionality = Character.getDirectionality(codePoint);
+          if (codePoint == 0x200E || codePoint == 0x200F || codePoint == 0x061C) {
+            if (firstLtrOffset < 0) {
+              hasDirectionMark = true;
+            }
+          } else if (directionality == Character.DIRECTIONALITY_LEFT_TO_RIGHT) {
+            if (firstLtrOffset < 0) {
+              firstLtrOffset = i;
+            }
+          } else if (directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+            directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
+            if (firstLtrOffset >= 0) {
+              hasRtlAfterLtr = true;
+              break;
+            } else {
+              // The line already starts with RTL text; no prefix is needed.
+              break;
+            }
+          }
+          i += Character.charCount(codePoint);
+        }
+
+        if (firstLtrOffset >= 0 && hasRtlAfterLtr && !hasDirectionMark) {
+          insertPositions.add(firstLtrOffset);
+        }
+
+        lineStart = lineEnd + 1;
+        if (lineEnd < length && editable.charAt(lineEnd) == '\r' && lineStart < length && editable.charAt(lineStart) == '\n') {
+          lineStart++;
+        }
+      }
+
+      if (insertPositions.isEmpty()) {
+        return;
+      }
+
+      for (int i = insertPositions.size() - 1; i >= 0; i--) {
+        int position = insertPositions.get(i);
+        editable.insert(position, "\u200F");
+        editable.setSpan(new AutoDirectionMarkSpan(), position, position + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+    } finally {
+      isNormalizingDirectionMarks = false;
+    }
+  }
+
+  private void removeAutoDirectionMarks (Editable editable) {
+    AutoDirectionMarkSpan[] spans = editable.getSpans(0, editable.length(), AutoDirectionMarkSpan.class);
+    // Remove from the end so earlier deletions cannot shift later span offsets.
+    for (int i = spans.length - 1; i >= 0; i--) {
+      AutoDirectionMarkSpan span = spans[i];
+      int start = editable.getSpanStart(span);
+      int end = editable.getSpanEnd(span);
+      editable.removeSpan(span);
+      if (start >= 0 && end == start + 1 && end <= editable.length() && editable.charAt(start) == '\u200F') {
+        editable.delete(start, end);
+      }
+    }
+  }
+
+  private boolean hasComposingSpanAt (Spanned text, int offset) {
+    Object[] spans = text.getSpans(0, text.length(), Object.class);
+    if (spans != null) {
+      for (Object span : spans) {
+        if (isComposingSpan(text, span)) {
+          int start = text.getSpanStart(span);
+          int end = text.getSpanEnd(span);
+          if (start >= 0 && start <= offset && offset < end) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   // Send by enter
