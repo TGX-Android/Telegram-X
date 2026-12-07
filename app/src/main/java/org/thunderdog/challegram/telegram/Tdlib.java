@@ -175,6 +175,21 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   @Retention(RetentionPolicy.SOURCE)
   @IntDef({
+    StartReason.NONE,
+    StartReason.PUSH,
+    StartReason.NOTIFICATION_ACTION,
+    StartReason.NOTIFICATION_REPLY
+  })
+  public @interface StartReason {
+    int
+      NONE = 0,
+      PUSH = 1,
+      NOTIFICATION_ACTION = 2,
+      NOTIFICATION_REPLY = 3;
+  }
+
+  @Retention(RetentionPolicy.SOURCE)
+  @IntDef({
     Status.UNKNOWN,
     Status.UNAUTHORIZED,
     Status.READY
@@ -519,12 +534,15 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   private @Mode int instanceMode;
   private boolean instancePaused;
+  private @StartReason int startReason;
   private final AtomicInteger referenceCount = new AtomicInteger(0);
+  private int networkReferenceCount;
 
-  /*package*/ Tdlib (TdlibAccount account, @Mode int mode) {
+  /*package*/ Tdlib (TdlibAccount account, @Mode int mode, @StartReason int startReason) {
     this.context = account.context;
     this.accountId = account.id;
     this.instanceMode = mode;
+    this.startReason = startReason;
     this.hasUnprocessedPushes = account.hasUnprocessedPushes();
     this.isLoggingOut = account.isLoggingOut();
 
@@ -807,6 +825,20 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     decrementReferenceCount(REFERENCE_TYPE_JOB, id);
   }
 
+  private static boolean needsNetwork (int type, String id) {
+    // Taken by an instance started for a push without needing the server
+    switch (type) {
+      case REFERENCE_TYPE_NOTIFICATION:
+      case REFERENCE_TYPE_REQUEST_EXECUTION:
+      case REFERENCE_TYPE_TASK:
+      case REFERENCE_TYPE_TASK_EXECUTION:
+        return false;
+      case REFERENCE_TYPE_JOB:
+        return !id.startsWith(JOB_ID_RUNNABLE);
+    }
+    return true;
+  }
+
   private void incrementReferenceCount (int type, String id) {
     boolean wakeup;
     synchronized (clientLock) {
@@ -828,6 +860,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     );
     if (type == REFERENCE_TYPE_UI)
       account().markAsUsed();
+    if (needsNetwork(type, id)) {
+      networkReferenceCount++;
+      giveNetworkImpl(id);
+    }
     schedulePause();
     return referenceCount == 1;
   }
@@ -853,6 +889,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         throw e;
       }
       Log.v(Log.TAG_ACCOUNTS, "- accountId:%d, referenceCount:%d, type:%d, id:%s", accountId, referenceCount, type, id);
+      if (needsNetwork(type, id)) {
+        networkReferenceCount--;
+      }
       schedulePause();
     }
     if (referenceCount == 0) {
@@ -1002,6 +1041,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     @Status int authorizationStatus = authorizationStatus();
     if (authorizationStatus == Status.UNKNOWN)
       return false; // TDLib takes too long to launch. Give it a chance to initialize
+    if (isNetworkWithheld && isAuthorized()) {
+      // Unreceived notifications wait for getDifference, which needs the network
+      return !haveDelayedNotifications && !hasUnprocessedPushes && account().isDeviceRegistered() &&
+        getReferenceCount() == 0;
+    }
     if (authorizationStatus == Status.UNAUTHORIZED && (authorizationState != null && authorizationState.getConstructor() != TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR))
       return false; // User has started authorization process. Give them a chance to complete it.
     /*if (context().hasUi()) {
@@ -1019,6 +1063,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private long getPauseTimeout () {
     if (Config.TEST_TDLIB_RESTARTS || Settings.instance().forceTdlibRestart())
       return TimeUnit.SECONDS.toMillis(1);
+    if (isNetworkWithheld) {
+      return TimeUnit.SECONDS.toMillis(5); // Only for pushes, which may come in a row
+    }
     if (!context().hasUi())
       return TimeUnit.SECONDS.toMillis(5); // No UI (running in the background), no limits
     int num = context.getActiveAccountsNum();
@@ -1102,8 +1149,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           );
           return;
         }
-        Log.i(Log.TAG_ACCOUNTS,
-          "Pausing TDLib instance, because it is unused, accountId:%d", accountId
+        Log.i(
+          Log.TAG_ACCOUNTS,
+          "Pausing TDLib instance, because it is unused, accountId:%d, networkWithheld:%b",
+          accountId,
+          isNetworkWithheld
         );
         instancePaused = true;
         holder.sendClose();
@@ -1664,7 +1714,21 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void wakeUp () {
+    wakeUp(StartReason.NONE);
+  }
+
+  public void wakeUp (@StartReason int reason) {
     synchronized (clientLock) {
+      boolean givesNetwork = reason != StartReason.NONE && reason != StartReason.PUSH;
+      // Read by the next client, also while the paused one still closes
+      if (reason != StartReason.NONE && (client == null || instancePaused) &&
+        (givesNetwork || startReason == StartReason.NONE)) {
+        startReason = reason;
+      }
+      if (givesNetwork && isNetworkWithheld) {
+        giveNetworkImpl(startReasonName(reason));
+        schedulePause();
+      }
       if (client == null || !instancePaused || !inTdlibThread()) {
         clientHolderUnsafe();
         return;
@@ -6503,6 +6567,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         }
       });
     }
+    if (!processesPushesWithoutNetwork(proxy)) {
+      giveNetwork("proxy");
+    }
   }
 
   public void cleanupProxies () {
@@ -6618,9 +6685,49 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private void newClient () {
     Log.i("Creating TDLib client, hasInstance:%b, accountId:%d, debug:%b, wasPaused:%b", client != null, accountId, isDebugInstance(), instancePaused);
     instancePaused = false;
+    isNetworkWithheld = canProcessPushWithoutNetwork();
+    startReason = StartReason.NONE;
+    if (isNetworkWithheld) {
+      Log.i(Log.TAG_ACCOUNTS, "Starting TDLib without network for a push, accountId:%d", accountId);
+    }
     client = new ClientHolder(this);
     // Holds a reference until updateActiveNotifications is handled
     awaitNotificationInitialization(() -> { });
+  }
+
+  private boolean canProcessPushWithoutNetwork () {
+    // A failed push or a log out owes work that needs the server
+    final TdlibAccount account = account();
+    if (networkReferenceCount > 0 || hasUnprocessedPushes || isLoggingOut ||
+      account.isService() || account.isUnauthorized() || !account.isDeviceRegistered()) {
+      return false;
+    }
+    if (startReason != StartReason.PUSH &&
+      (startReason != StartReason.NONE || UI.getUiState() != UI.State.UNKNOWN)) {
+      return false;
+    }
+    Settings settings = Settings.instance();
+    Settings.Proxy proxy = settings.getProxyConfig(settings.getEffectiveProxyId());
+    return processesPushesWithoutNetwork(proxy != null ? proxy.proxy : null);
+  }
+
+  private static String startReasonName (@StartReason int reason) {
+    switch (reason) {
+      case StartReason.NONE:
+        return "none";
+      case StartReason.PUSH:
+        return "push";
+      case StartReason.NOTIFICATION_ACTION:
+        return "notification_action";
+      case StartReason.NOTIFICATION_REPLY:
+        return "notification_reply";
+    }
+    throw new IllegalArgumentException(Integer.toString(reason));
+  }
+
+  private static boolean processesPushesWithoutNetwork (@Nullable TdApi.Proxy proxy) {
+    return Config.PROCESS_PUSHES_WITHOUT_NETWORK_ALWAYS ||
+      (proxy != null && proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR);
   }
 
   public boolean isPaused () {
@@ -6637,14 +6744,70 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void setNetworkType (TdApi.NetworkType networkType) {
     this.networkType = networkType;
-    performOptional(client ->
-      client.send(new TdApi.SetNetworkType(networkType), okHandler()), null);
+    synchronized (clientLock) {
+      if (!isNetworkWithheld) {
+        performOptional(client ->
+          client.send(new TdApi.SetNetworkType(networkType), okHandler()), null);
+      }
+    }
     listeners().updateConnectionType(networkType);
     checkLocalNetworkAccess(false);
   }
 
   public boolean isWaitingForNetwork () {
-    return (networkType != null && networkType.getConstructor() == TdApi.NetworkTypeNone.CONSTRUCTOR) || context.watchDog().isWaitingForNetwork();
+    return isNetworkWithheld ||
+      (networkType != null && networkType.getConstructor() == TdApi.NetworkTypeNone.CONSTRUCTOR) ||
+      context.watchDog().isWaitingForNetwork();
+  }
+
+  private volatile boolean isNetworkWithheld;
+
+  boolean isNetworkWithheld () {
+    return isNetworkWithheld;
+  }
+
+  void giveNetwork (String reason) {
+    if (isNetworkWithheld) {
+      synchronized (clientLock) {
+        giveNetworkImpl(reason);
+        schedulePause();
+      }
+    }
+  }
+
+  private void giveNetworkImpl (String reason) {
+    if (!isNetworkWithheld) {
+      return;
+    }
+    isNetworkWithheld = false;
+    Log.i(Log.TAG_ACCOUNTS, "Giving network to TDLib, accountId:%d, reason:%s", accountId, reason);
+    if (client != null && !instancePaused) {
+      // Without networkTypeLock, which TdlibManager.setNetworkType holds while it takes clientLock
+      TdApi.NetworkType type = context.networkType();
+      if (type == null) {
+        type = new TdApi.NetworkTypeOther();
+      }
+      client.client.send(new TdApi.SetNetworkType(type), okHandler());
+    }
+  }
+
+  @TdlibThread
+  private boolean pauseCarrierWithoutNetwork (ClientHolder holder, TdApi.WebProxyCarrier carrier) {
+    // Under the lock of giveNetworkImpl: TDLib gets the answer before the network
+    synchronized (clientLock) {
+      if (!isNetworkWithheld) {
+        return false;
+      }
+      TdApi.WebProxyCarrierError error = new TdApi.WebProxyCarrierErrorPaused();
+      holder.client.send(new TdApi.ReportWebProxyCarrierError(carrier.id, error), silentHandler());
+    }
+    Log.i(
+      Log.TAG_ACCOUNTS,
+      "Paused carrier %d of a web proxy without network, accountId:%d",
+      carrier.id,
+      accountId
+    );
+    return true;
   }
 
   public void resendNetworkTypeIfNeeded (TdApi.NetworkType networkType) {
@@ -6889,6 +7052,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         TDLib.Tag.notifications(pushId, accountId, "Ensuring updateActiveNotifications was sent. ignoreNotificationUpdates:%b, receivedActiveNotificationsTime:%d, receivedActiveNotificationsIgnored: %b", ignoreNotificationUpdates, receivedActiveNotificationsTime, receivedActiveNotificationsIgnored);
         awaitNotificationInitialization(notificationChecker);
       } else if (error != null) {
+        giveNetwork("push error " + error.code);
         if (error.code == 401) {
           TDLib.Tag.notifications(pushId, accountId, "TDLib tells to expect AuthorizationStateLoggingOut: %s, waiting.", error);
           awaitClose(() -> {
@@ -7483,7 +7647,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   // Updates: NOTIFICATIONS
 
-  private boolean havePendingNotifications, haveInitializedNotifications;
+  private boolean havePendingNotifications, haveDelayedNotifications, haveInitializedNotifications;
   private void resetState () {
     haveInitializedNotifications = false;
     ignoreNotificationUpdates = false;
@@ -7686,6 +7850,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   @TdlibThread
   private void onUpdateHavePendingNotifications (TdApi.UpdateHavePendingNotifications update) {
     boolean havePendingNotifications = update.haveDelayedNotifications || update.haveUnreceivedNotifications;
+    this.haveDelayedNotifications = update.haveDelayedNotifications;
     if (this.havePendingNotifications != havePendingNotifications) {
       this.havePendingNotifications = havePendingNotifications;
       checkKeepAlive();
@@ -10795,7 +10960,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         break;
 
       case TdApi.UpdateWebProxyCarrierOpened.CONSTRUCTOR: {
-        WebProxyCarriers.open(this, ((TdApi.UpdateWebProxyCarrierOpened) update).carrier);
+        TdApi.WebProxyCarrier carrier = ((TdApi.UpdateWebProxyCarrierOpened) update).carrier;
+        if (!pauseCarrierWithoutNetwork(context, carrier)) {
+          WebProxyCarriers.open(this, carrier);
+        }
         break;
       }
       case TdApi.UpdateWebProxyCarrierData.CONSTRUCTOR: {

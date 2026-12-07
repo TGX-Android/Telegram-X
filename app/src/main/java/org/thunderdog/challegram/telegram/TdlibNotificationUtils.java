@@ -216,11 +216,12 @@ public class TdlibNotificationUtils {
     if (rawFile != null) {
       tdlib.files().syncFile(rawFile, null, 500);
       fileLoaded = TD.isFileLoadedAndExists(rawFile);
-      if (!fileLoaded && allowSyncDownload && allowDownload) {
+      boolean canDownload = allowDownload && !tdlib.isNetworkWithheld();
+      if (!fileLoaded && allowSyncDownload && canDownload) {
         tdlib.files().downloadFileSync(rawFile, TdlibFilesManager.PRIORITY_NOTIFICATION_AVATAR, 1000, null, null, null);
         fileLoaded = TD.isFileLoadedAndExists(rawFile);
       }
-      if (!fileLoaded && allowDownload) {
+      if (!fileLoaded && canDownload) {
         if (!Config.DEBUG_DISABLE_DOWNLOAD) {
           tdlib.client().send(new TdApi.DownloadFile(rawFile.id, TdlibFilesManager.PRIORITY_NOTIFICATION_MEDIA, 0, 0, false), tdlib.silentHandler());
         }

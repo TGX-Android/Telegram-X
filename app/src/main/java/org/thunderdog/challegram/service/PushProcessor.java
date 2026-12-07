@@ -35,6 +35,7 @@ import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.sync.SyncHelper;
 import org.thunderdog.challegram.sync.SyncTask;
 import org.thunderdog.challegram.sync.TemporaryNotification;
+import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibAccount;
 import org.thunderdog.challegram.telegram.TdlibManager;
 import org.thunderdog.challegram.unsorted.Settings;
@@ -88,7 +89,8 @@ public class PushProcessor {
     if (accountId == TdlibAccount.NO_ID && (StringUtils.isEmpty(payload) || payload.equals("{}") || payload.equals("{\"badge\":\"0\"}"))) {
       TDLib.Tag.notifications(pushId, accountId, "Empty payload: %s. Quitting task.", payload);
     } else {
-      TdlibManager.instanceForAccountId(accountId).runWithWakeLock(manager -> processPush(manager, pushId, payload, accountId));
+      TdlibManager.instanceForAccountId(accountId, Tdlib.StartReason.PUSH)
+        .runWithWakeLock(manager -> processPush(manager, pushId, payload, accountId));
     }
   }
 
@@ -229,6 +231,7 @@ public class PushProcessor {
                 if (timeout.compareAndSet(this, null) && state.get() == State.RUNNING) {
                   String lastPushState = TDLib.lastPushState(pushId);
                   TDLib.Tag.notifications(pushId, accountId, "Trying to start a foreground task because the job is running too long: %dms, lastPushState: %s", SystemClock.uptimeMillis() - startTimeMs, lastPushState);
+                  manager.givePushNetwork(accountId, "foreground task");
                   int showStatus = showForegroundNotification(manager, inRecoveryMode, pushId, accountId, true, foregroundServiceLatch);
                   if (showStatus != ShowStatus.NOT_SHOWN) {
                     foregroundNotificationMayBeShown.set(true);

@@ -239,10 +239,11 @@ public class Config {
   // Whether a web proxy waits for an update of WebView that removes its risks, or only warns
   public static final boolean WEB_PROXY_NEEDS_WEBVIEW_UPDATE = false;
 
-  // Profiles of WebView of carriers of web proxies, one for each account in each network, that
-  // the process keeps loaded, about 1.2 MB each on the OnePlus 5T; beyond it an account reuses
-  // its own profile of another network, see WebProxyCarriers
+  // Loaded profiles of carriers, about 1.2 MB each; beyond them an account reuses its own
   public static final int WEB_PROXY_MAX_PROFILES = 32;
+
+  // Pushes processed without network on every connection, or only through a web proxy
+  public static final boolean PROCESS_PUSHES_WITHOUT_NETWORK_ALWAYS = false;
 
   public static final boolean DEBUG_DISABLE_DOWNLOAD = false; // BuildConfig.DEBUG;
   public static final boolean DEBUG_DISABLE_IMAGES = false; // BuildConfig.DEBUG;

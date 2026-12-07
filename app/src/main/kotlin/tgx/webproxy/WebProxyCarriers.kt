@@ -251,8 +251,9 @@ object WebProxyCarriers {
   private fun deleteLeftProfiles(isStart: Boolean) {
     // Once in a process, before its first carrier, while it hasn't loaded any: the profiles of
     // carriers of the processes before, by their list and all that WebView has, e.g. of a process
-    // that ended before listing one; at the start only when the list has some, as it loads WebView
-    if (hasDeletedLeftProfiles) {
+    // that ended before listing one; at the start only when the list has some, as it loads WebView,
+    // and only in a process that has shown UI, not e.g. in one of pushes
+    if (hasDeletedLeftProfiles || (isStart && UI.getUiState() == UI.State.UNKNOWN)) {
       return
     }
     val listed = Settings.instance().takeWebProxyProfiles()

@@ -375,12 +375,12 @@ public class TdlibAccount implements Comparable<TdlibAccount>, TdlibProvider {
     return id;
   }
 
-  private void createTdlib () {
+  private void createTdlib (@Tdlib.StartReason int reason) {
     if (locked.getAndSet(true))
       throw new AssertionError();
     Throwable error = null;
     try {
-      tdlib = new Tdlib(this, tdlibInstanceMode());
+      tdlib = new Tdlib(this, tdlibInstanceMode(), reason);
     } catch (Throwable t) {
       if (t instanceof InterruptedException || t.getCause() instanceof InterruptedException) {
         throw t;
@@ -396,18 +396,23 @@ public class TdlibAccount implements Comparable<TdlibAccount>, TdlibProvider {
   @Override
   @NonNull
   public Tdlib tdlib () {
+    return tdlib(Tdlib.StartReason.NONE);
+  }
+
+  @NonNull
+  public Tdlib tdlib (@Tdlib.StartReason int reason) {
     boolean needWakeup = tdlib != null;
     if (!needWakeup) {
       synchronized (sync) {
         if (tdlib == null) {
-          createTdlib();
+          createTdlib(reason);
         } else {
           needWakeup = true;
         }
       }
     }
     if (needWakeup) {
-      tdlib.wakeUp();
+      tdlib.wakeUp(reason);
     }
     return tdlib;
   }
@@ -416,7 +421,7 @@ public class TdlibAccount implements Comparable<TdlibAccount>, TdlibProvider {
   public Tdlib tdlibNoWakeup () {
     synchronized (sync) {
       if (tdlib == null) {
-        createTdlib();
+        createTdlib(Tdlib.StartReason.NONE);
       }
     }
     return tdlib;
@@ -431,8 +436,12 @@ public class TdlibAccount implements Comparable<TdlibAccount>, TdlibProvider {
   }
 
   boolean launch (boolean force) {
+    return launch(force, Tdlib.StartReason.NONE);
+  }
+
+  boolean launch (boolean force, @Tdlib.StartReason int reason) {
     if (force || keepAlive()) {
-      tdlib();
+      tdlib(reason);
       return true;
     }
     return false;
