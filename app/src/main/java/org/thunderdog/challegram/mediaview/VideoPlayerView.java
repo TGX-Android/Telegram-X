@@ -213,7 +213,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
 
   private int getVideoExtensionMode () {
     if (chosenDecoder == null) {
-      return U.getExtensionMode(preferExtensions);
+      return U.getExtensionMode(preferVideoExtensions);
     }
     return chosenDecoder.isExtension ?
       DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER :
@@ -330,6 +330,10 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (mediaItem != currentItem) {
       hasWarnedOfSoftware = false;
       setChosenDecoder(null);
+      hasRetriedAudio = false;
+      hasRetriedVideo = false;
+      preferAudioExtensions = Config.PREFER_AUDIO_EXTENSIONS;
+      preferVideoExtensions = Config.PREFER_VIDEO_EXTENSIONS;
     }
     setVideo(mediaItem, false);
   }
@@ -416,7 +420,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (player == null) {
       this.player = U.newExoPlayer(
         context,
-        U.getExtensionMode(preferExtensions),
+        U.getExtensionMode(preferAudioExtensions),
         getVideoExtensionMode(),
         decoderSelector
       );
@@ -769,7 +773,33 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
   }
 
-  private boolean preferExtensions = Config.PREFER_RENDER_EXTENSIONS;
+  private boolean hasRetriedAudio, hasRetriedVideo;
+  private boolean preferAudioExtensions = Config.PREFER_AUDIO_EXTENSIONS;
+  private boolean preferVideoExtensions = Config.PREFER_VIDEO_EXTENSIONS;
+
+  private boolean switchExtensions (PlaybackException error) {
+    if (player == null || !U.isRenderError(error)) {
+      return false;
+    }
+    int rendererIndex = ((ExoPlaybackException) error).rendererIndex;
+    if (player.getRendererType(rendererIndex) == C.TRACK_TYPE_VIDEO) {
+      if (hasRetriedVideo) {
+        return false;
+      }
+      hasRetriedVideo = true;
+      // E.g. a decoder taken by another app doesn't say that the next one is better
+      if (isVideoDecoderError(error)) {
+        preferVideoExtensions = !preferVideoExtensions;
+      }
+    } else {
+      if (hasRetriedAudio) {
+        return false;
+      }
+      hasRetriedAudio = true;
+      preferAudioExtensions = !preferAudioExtensions;
+    }
+    return true;
+  }
 
   private static boolean isVideoDecoderError (PlaybackException error) {
     if (!U.isRenderError(error)) {
@@ -818,9 +848,14 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (isVideoDecoderError(error) && playByNextDecoder(error)) {
       return;
     }
-    if (U.isRenderError(error) && preferExtensions == Config.PREFER_RENDER_EXTENSIONS) {
-      Log.w(Log.TAG_VIDEO, "Unable to play video, but trying to retry, preferExtensions:%b", error, preferExtensions);
-      preferExtensions = !preferExtensions;
+    if (switchExtensions(error)) {
+      Log.w(
+        Log.TAG_VIDEO,
+        "Unable to play video, but trying to retry, preferExtensions audio:%b video:%b",
+        error,
+        preferAudioExtensions,
+        preferVideoExtensions
+      );
       restartVideo();
     } else {
       Log.e(Log.TAG_VIDEO, "Unable to play video", error);

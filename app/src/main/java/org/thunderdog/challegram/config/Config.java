@@ -309,7 +309,8 @@ public class Config {
   public static final boolean EDGE_TO_EDGE_AVAILABLE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
   public static final boolean EDGE_TO_EDGE_CUSTOMIZABLE = EDGE_TO_EDGE_AVAILABLE && (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM || BuildConfig.TARGET_SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM);
 
-  public static final boolean PREFER_RENDER_EXTENSIONS = true;
+  public static final boolean PREFER_AUDIO_EXTENSIONS = true;
+  public static final boolean PREFER_VIDEO_EXTENSIONS = false;
 
   public static final boolean NEED_ONLINE = true; // !BuildConfig.DEBUG;
 
