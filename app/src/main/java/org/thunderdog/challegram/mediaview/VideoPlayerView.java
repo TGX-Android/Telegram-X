@@ -36,11 +36,14 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.DecoderReuseEvaluation;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer;
 import androidx.media3.exoplayer.source.ClippingMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
 
@@ -68,6 +71,7 @@ import org.thunderdog.challegram.unsorted.Settings;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -75,6 +79,11 @@ import me.vkryl.android.widget.FrameLayoutFix;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import tgx.player.OriginalVideoFailures;
+import tgx.player.SoftwareVideo;
+import tgx.player.SoftwareVideos;
+import tgx.player.SystemVideoFormatSupport;
+import tgx.player.VideoDecoderOption;
+import tgx.player.VideoDecoderOptions;
 import tgx.player.VideoDecoderSelector;
 import tgx.player.VideoDecoders;
 import tgx.td.data.HlsVideo;
@@ -163,6 +172,91 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   private @Nullable MediaItem failedDecodersItem;
   private boolean hasFailedDecodersOfHls;
 
+  private @Nullable String videoDecoderName;
+  private @Nullable Format videoFormat;
+  private boolean hasWarnedOfSoftware;
+  private boolean awaitsDecoders;
+
+  private @Nullable VideoDecoderOption chosenDecoder;
+  private @Nullable String chosenMimeType;
+
+  public @Nullable String getVideoDecoderName () {
+    return videoDecoderName;
+  }
+
+  public List<VideoDecoderOption> getVideoDecoders () {
+    if (videoFormat == null) {
+      return Collections.emptyList();
+    }
+    return VideoDecoderOptions.findVideoDecoders(
+      videoFormat,
+      decoderSelector,
+      new SystemVideoFormatSupport(context)
+    );
+  }
+
+  public void chooseVideoDecoder (VideoDecoderOption decoder) {
+    if (player != null && currentItem != null && videoFormat != null) {
+      setChosenDecoder(decoder);
+      chosenMimeType = videoFormat.sampleMimeType;
+      restartVideo();
+    }
+  }
+
+  private void setChosenDecoder (@Nullable VideoDecoderOption decoder) {
+    chosenDecoder = decoder;
+    chosenMimeType = null;
+    decoderSelector.setChosenDecoder(
+      decoder != null && !decoder.isExtension ? decoder.name : null
+    );
+  }
+
+  private int getVideoExtensionMode () {
+    if (chosenDecoder == null) {
+      return U.getExtensionMode(preferExtensions);
+    }
+    return chosenDecoder.isExtension ?
+      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER :
+      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF;
+  }
+
+  private void restartVideo () {
+    MediaItem mediaItem = currentItem;
+    long positionMs = player.getCurrentPosition();
+    // A new player, as the old one may still report its errors
+    releasePlayer();
+    currentItem = null;
+    setVideo(mediaItem, hasOriginalFailed);
+    if (player != null) {
+      player.seekTo(positionMs);
+    }
+  }
+
+  public void checkSoftwareVideo () {
+    checkSoftwareVideo(player);
+  }
+
+  private boolean isChosenDecoder (@Nullable String decoderName) {
+    return chosenDecoder != null && chosenDecoder.name.equals(decoderName);
+  }
+
+  private void checkSoftwareVideo (ExoPlayer decodingPlayer) {
+    if (decodingPlayer != player || callback == null || currentItem == null || awaitsDecoders ||
+      hasWarnedOfSoftware || currentItem.isGifType() || videoDecoderName == null ||
+      videoFormat == null || isChosenDecoder(videoDecoderName)) {
+      return;
+    }
+    SoftwareVideo softwareVideo = SoftwareVideos.findSoftwareVideo(
+      videoDecoderName,
+      videoFormat,
+      decoderSelector,
+      new SystemVideoFormatSupport(context)
+    );
+    if (softwareVideo != null && callback.onSoftwareVideo(softwareVideo)) {
+      hasWarnedOfSoftware = true;
+    }
+  }
+
   private static boolean hasFailedInHardware (HlsVideo hlsVideo) {
     return originalFailures.isRemembered(hlsVideo.video.video.remote.uniqueId);
   }
@@ -198,14 +292,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       error,
       originalFailures.isRemembered(uniqueId)
     );
-    long positionMs = player.getCurrentPosition();
-    // A new player, as the old one may still report errors of the original
-    releasePlayer();
-    currentItem = null;
-    setVideo(mediaItem, true);
-    if (player != null) {
-      player.seekTo(positionMs);
-    }
+    restartVideo();
     return true;
   }
 
@@ -217,20 +304,33 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     // Events of a released player may still come
     // ExoPlayer starts a software decoder when the hardware one fails to start or is missing
     if (decodingPlayer == player && hlsVideo == alternativesOfOriginal &&
-      VideoDecoders.isSoftwareVideoDecoder(decoderName)) {
+      !isChosenDecoder(decoderName) && VideoDecoders.isSoftwareVideoDecoder(decoderName)) {
       replaceFailedOriginal(null);
     }
   }
 
   private void releasePlayer () {
+    // It may report a failure to release its surface at once
+    player.removeListener(this);
     player.setVideoTextureView(null);
     Views.removeFromParent(targetView);
     player.release();
     player = null;
     needPrepareOnSurface = false;
+    awaitsDecoders = false;
+    resetVideoDecoder();
+  }
+
+  private void resetVideoDecoder () {
+    videoDecoderName = null;
+    videoFormat = null;
   }
 
   public void setVideo (@Nullable MediaItem mediaItem) {
+    if (mediaItem != currentItem) {
+      hasWarnedOfSoftware = false;
+      setChosenDecoder(null);
+    }
     setVideo(mediaItem, false);
   }
 
@@ -314,10 +414,24 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
 
     if (player == null) {
-      this.player = U.newExoPlayer(context, preferExtensions, decoderSelector);
+      this.player = U.newExoPlayer(
+        context,
+        U.getExtensionMode(preferExtensions),
+        getVideoExtensionMode(),
+        decoderSelector
+      );
       this.player.addListener(this);
       checkMuted();
       this.player.setVideoTextureView(renderView);
+      if (chosenMimeType != null) {
+        // HLS may have the video in other codecs, whose hardware decoders would come first
+        this.player.setTrackSelectionParameters(
+          this.player.getTrackSelectionParameters()
+            .buildUpon()
+            .setPreferredVideoMimeType(chosenMimeType)
+            .build()
+        );
+      }
 
       // FIXME: Must not be just a timeout alert.
       //        It should be shown once a significant part of file is downloaded and
@@ -338,16 +452,53 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
           long initializedTimestampMs,
           long initializationDurationMs
         ) {
+          if (listenedPlayer == player) {
+            videoDecoderName = decoderName;
+          }
           HlsVideo hlsVideo = alternativesOfOriginal;
           if (hlsVideo == null) {
+            checkSoftwareVideo(listenedPlayer);
             return;
           }
           if (VideoDecoders.areVideoDecodersQueried()) {
             replaceOriginalIfSoftware(listenedPlayer, hlsVideo, decoderName);
+            checkSoftwareVideo(listenedPlayer);
           } else {
-            VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() ->
-              replaceOriginalIfSoftware(listenedPlayer, hlsVideo, decoderName)
-            ));
+            awaitsDecoders = listenedPlayer == player;
+            VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> {
+              replaceOriginalIfSoftware(listenedPlayer, hlsVideo, decoderName);
+              if (listenedPlayer == player) {
+                awaitsDecoders = false;
+              }
+              checkSoftwareVideo(listenedPlayer);
+            }));
+          }
+        }
+
+        @Override
+        public void onVideoInputFormatChanged (
+          @NonNull EventTime eventTime,
+          @NonNull Format format,
+          @Nullable DecoderReuseEvaluation decoderReuseEvaluation
+        ) {
+          if (listenedPlayer == player) {
+            videoFormat = format;
+            checkSoftwareVideo(listenedPlayer);
+          }
+        }
+
+        @Override
+        public void onVideoCodecError (
+          @NonNull EventTime eventTime,
+          @NonNull Exception videoCodecError
+        ) {
+          if (listenedPlayer == player &&
+            videoCodecError instanceof MediaCodecRenderer.DecoderInitializationException) {
+            MediaCodecInfo decoder =
+              ((MediaCodecRenderer.DecoderInitializationException) videoCodecError).codecInfo;
+            if (decoder != null) {
+              decoderSelector.addStartFailure(decoder, videoCodecError);
+            }
           }
         }
       });
@@ -592,7 +743,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         player.setPlayWhenReady(false);
       }
       setPlaying(false);
-      setVideo(null);
+      setVideo(null, false);
       isDetached = true;
     }
   }
@@ -632,18 +783,34 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
 
   private boolean playByNextDecoder (PlaybackException error) {
     // ExoPlayer falls back only from decoders that fail to start
-    MediaCodecInfo decoder = error.getCause() instanceof MediaCodecDecoderException ?
-      ((MediaCodecDecoderException) error.getCause()).codecInfo : null;
-    if (player == null || decoder == null || !decoderSelector.leaveOut(decoder)) {
+    MediaCodecInfo decoder = getFailedDecoder(error);
+    if (player == null || decoder == null || !decoderSelector.leaveOut(decoder, error)) {
       return false;
     }
     Log.w(Log.TAG_VIDEO, "Video decoder %s failed, playing by the next one", error, decoder.name);
+    resetVideoDecoder();
     player.prepare();
     return true;
   }
 
+  private static @Nullable MediaCodecInfo getFailedDecoder (PlaybackException error) {
+    return error.getCause() instanceof MediaCodecDecoderException ?
+      ((MediaCodecDecoderException) error.getCause()).codecInfo : null;
+  }
+
   @Override
   public void onPlayerError (@NonNull PlaybackException error) {
+    if (chosenDecoder != null && player != null && currentItem != null &&
+      isVideoDecoderError(error)) {
+      Log.w(Log.TAG_VIDEO, "Chosen video decoder %s failed", error, chosenDecoder.name);
+      MediaCodecInfo decoder = getFailedDecoder(error);
+      if (decoder != null) {
+        decoderSelector.leaveOut(decoder, error);
+      }
+      setChosenDecoder(null);
+      restartVideo();
+      return;
+    }
     if (alternativesOfOriginal != null && isVideoDecoderError(error) &&
       replaceFailedOriginal(error)) {
       return;
@@ -654,12 +821,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (U.isRenderError(error) && preferExtensions == Config.PREFER_RENDER_EXTENSIONS) {
       Log.w(Log.TAG_VIDEO, "Unable to play video, but trying to retry, preferExtensions:%b", error, preferExtensions);
       preferExtensions = !preferExtensions;
-      boolean isPlaying = this.isPlaying;
-      MediaItem currentItem = this.currentItem;
-      boolean hasOriginalFailed = this.hasOriginalFailed;
-      setVideo(null);
-      setVideo(currentItem, hasOriginalFailed);
-      setPlaying(isPlaying);
+      restartVideo();
     } else {
       Log.e(Log.TAG_VIDEO, "Unable to play video", error);
       errorHandler.onError(error, currentItem);
@@ -676,6 +838,9 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     void onPlayProgress (long totalDuration, long now);
     default void onBufferingStateChanged (boolean isBuffering) {}
     default void onPlayError() {}
+    default boolean onSoftwareVideo (SoftwareVideo softwareVideo) {
+      return false;
+    }
   }
 
   private Callback callback;
@@ -705,6 +870,9 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   }
 
   private void setPlaying (boolean isPlaying) {
+    if (!isPlaying) {
+      playNeeded = false;
+    }
     if (this.isPlaying != isPlaying) {
       this.isPlaying = isPlaying;
       if (isPlaying) {

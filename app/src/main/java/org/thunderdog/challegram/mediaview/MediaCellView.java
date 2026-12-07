@@ -76,6 +76,8 @@ import org.thunderdog.challegram.widget.ForceTouchView;
 import org.thunderdog.challegram.widget.SparseDrawableView;
 
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
@@ -84,6 +86,8 @@ import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
+import tgx.player.SoftwareVideo;
+import tgx.player.VideoDecoderOption;
 import tgx.td.Td;
 
 public class MediaCellView extends ViewGroup implements
@@ -1912,6 +1916,9 @@ public class MediaCellView extends ViewGroup implements
     default boolean onDisplayError (@NonNull PlaybackException error, @Nullable MediaItem item) {
       return false;
     }
+    default boolean onSoftwareVideo (MediaItem item, SoftwareVideo softwareVideo) {
+      return false;
+    }
     void onCanSeekChanged (MediaItem item, boolean canSeek);
     void onSeekProgress (MediaItem item, long now, long duration, float progress);
     void onPlayPause (MediaItem item, boolean isPlaying);
@@ -2149,6 +2156,37 @@ public class MediaCellView extends ViewGroup implements
   @Override
   public void onPlayError () {
     bufferingProgressView.setProgressVisible(false, false);
+  }
+
+  public @Nullable String getVideoDecoderName () {
+    return playerView != null ? playerView.getVideoDecoderName() : null;
+  }
+
+  public List<VideoDecoderOption> getVideoDecoders () {
+    return playerView != null ? playerView.getVideoDecoders() : Collections.emptyList();
+  }
+
+  public void chooseVideoDecoder (VideoDecoderOption decoder) {
+    if (playerView != null) {
+      playerView.chooseVideoDecoder(decoder);
+    }
+  }
+
+  public void checkSoftwareVideo () {
+    if (playerView != null) {
+      playerView.checkSoftwareVideo();
+    }
+  }
+
+  public void setVideoPlaying (boolean isPlaying) {
+    if (playerView != null && playerView.isPlaying() != isPlaying) {
+      playerView.playPause();
+    }
+  }
+
+  @Override
+  public boolean onSoftwareVideo (SoftwareVideo softwareVideo) {
+    return callback != null && callback.onSoftwareVideo(media, softwareVideo);
   }
 
   @Override

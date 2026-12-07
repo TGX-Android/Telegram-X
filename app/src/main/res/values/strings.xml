@@ -2695,6 +2695,16 @@
   <string name="GifPlaybackError">Failed to play GIF, see logs for details.</string>
   <string name="GifPlaybackUnsupported">GIF format is not supported.</string>
   <string name="ViewVideoError">See logs</string>
+  <string name="SoftwareVideoUnsupported">Video will play without hardware acceleration because your device can\'t decode %1$s in hardware.\n\nThis may affect playback performance and battery usage.</string>
+  <string name="SoftwareVideoStartFailed">Video will play without hardware acceleration because the hardware decoder failed to start.\n\nThis may affect playback performance and battery usage.</string>
+  <string name="SoftwareVideoDecodingFailed">Video will play without hardware acceleration because the hardware decoder failed to play it.\n\nThis may affect playback performance and battery usage.</string>
+  <string name="SoftwareVideoContinue">Continue playback</string>
+  <string name="SoftwareVideoDetails">See detailed error</string>
+  <string name="VideoDecoder">Decoder</string>
+  <string name="VideoDecoderHardware">Hardware: %1$s</string>
+  <string name="VideoDecoderHardwareLimit">Hardware, may fail: %1$s</string>
+  <string name="VideoDecoderSoftware">Software: %1$s</string>
+  <string name="VideoDecoderSoftwareLimit">Software, may fail: %1$s</string>
   <string name="AudioPlaybackError">Failed to play audio, see logs for details.</string>
   <string name="AudioPlaybackUnsupported">Audio format is not supported.</string>
   <string name="CloudDownload">Download %1$s</string>

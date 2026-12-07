@@ -12,16 +12,23 @@
  */
 package tgx.player
 
+import androidx.media3.common.Format
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArraySet
 
 class VideoDecoderSelector(
   private val decoders: MediaCodecSelector = MediaCodecSelector.DEFAULT
 ) : MediaCodecSelector {
-  private val failedDecoders = CopyOnWriteArraySet<String>()
+  private val startFailures: MutableMap<String, Throwable> = ConcurrentHashMap()
+  private val decodingFailures: MutableMap<String, Throwable> = ConcurrentHashMap()
+  private val leftOut: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
   private val decodersByType = ConcurrentHashMap<String, List<MediaCodecInfo>>()
+
+  @Volatile
+  var chosenDecoder: String? = null
 
   override fun getDecoderInfos(
     mimeType: String,
@@ -33,26 +40,65 @@ class VideoDecoderSelector(
     if (!requiresSecureDecoder && !requiresTunnelingDecoder) {
       decodersByType[mimeType] = all
     }
-    val left = all.filter {
-      it.name !in failedDecoders
+    val chosen = all.filter {
+      it.name == chosenDecoder
+    }
+    val left = chosen.ifEmpty {
+      all.filter {
+        it.name !in leftOut
+      }
     }
     // Without decoders ExoPlayer would play the sound alone
     return left.ifEmpty { all }
   }
 
-  fun leaveOut(decoder: MediaCodecInfo): Boolean {
+  fun decodersOf(format: Format): List<MediaCodecInfo> =
+    typesOf(format).flatMap {
+      decodersByType[it].orEmpty()
+    }.distinctBy {
+      it.name
+    }
+
+  fun findDecoder(decoderName: String, format: Format): MediaCodecInfo? {
+    val isNamed = { decoder: MediaCodecInfo -> decoder.name == decoderName }
+    return decodersOf(format).firstOrNull(isNamed)
+      ?: decodersByType.values.flatten().firstOrNull(isNamed)
+  }
+
+  fun addStartFailure(decoder: MediaCodecInfo, error: Throwable) {
+    startFailures[decoder.name] = error
+  }
+
+  fun startFailure(decoderName: String): Throwable? = startFailures[decoderName]
+
+  fun decodingFailure(decoderName: String): Throwable? = decodingFailures[decoderName]
+
+  fun leaveOut(decoder: MediaCodecInfo, error: Throwable): Boolean {
     // ExoPlayer starts them in this order, so those before it have failed to start
     val decoders = decodersByType[decoder.mimeType].orEmpty()
     val index = decoders.indexOfFirst {
       it.name == decoder.name
     }
     val hasNext = index >= 0 && decoders.drop(index + 1).any {
-      it.name !in failedDecoders
+      it.name !in leftOut
     }
-    return hasNext && failedDecoders.add(decoder.name)
+    decodingFailures[decoder.name] = error
+    return hasNext && leftOut.add(decoder.name)
   }
 
   fun clear() {
-    failedDecoders.clear()
+    startFailures.clear()
+    decodingFailures.clear()
+    leftOut.clear()
+  }
+
+  companion object {
+    fun typesOf(format: Format): List<String> {
+      // ExoPlayer plays e.g. Dolby Vision by decoders of HEVC
+      return listOfNotNull(
+        format.sampleMimeType,
+        MediaCodecUtil.getAlternativeCodecMimeType(format)
+      )
+    }
   }
 }

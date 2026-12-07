@@ -1202,6 +1202,7 @@
   <item type="id" name="btn_previous" />
   <item type="id" name="btn_next" />
   <item type="id" name="btn_play" />
+  <item type="id" name="btn_videoDecoder" />
 
   <item type="id" name="btn_changePhoneNumber" />
   <item type="id" name="btn_phone_copy" />
