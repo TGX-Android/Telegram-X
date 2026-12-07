@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
@@ -58,6 +59,7 @@ import me.vkryl.core.StringUtils;
 
 public class OptionsLayout extends LinearLayout implements Animated, RootFrameLayout.MarginModifier {
   private final CustomTextView textView;
+  private final ScrollView textWrap;
   private final CustomTextView headerView;
   private final ViewController<?> parent;
   private final @Nullable ThemeDelegate forcedTheme;
@@ -81,8 +83,12 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
     textView = new CustomTextView(context, parent.tdlib());
     textView.setPadding(Screen.dp(16f), Screen.dp(14f), Screen.dp(16f), Screen.dp(6f));
     textView.setTextColorId(ColorId.textLight);
-    textView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    addView(textView);
+    textWrap = new ScrollView(context);
+    textWrap.addView(textView, new FrameLayout.LayoutParams(
+      ViewGroup.LayoutParams.MATCH_PARENT,
+      ViewGroup.LayoutParams.WRAP_CONTENT
+    ));
+    addView(textWrap, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
     ViewUtils.setBackground(this, new Drawable() {
       @Override
@@ -119,22 +125,28 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
 
   @Override
   public void onApplyMarginInsets (View child, FrameLayout.LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme) {
-    Views.setMargins(params, insets.left, 0, insets.right, 0);
+    Views.setMargins(params, insets.left, insets.top, insets.right, 0);
     Views.setPaddingBottom(this, insetsWithoutIme.bottom);
   }
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+    // A text taller than the window scrolls, so that the title and the options stay on it
+    ViewGroup.LayoutParams textParams = textWrap.getLayoutParams();
+    textParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-
-    int currentHeight = getMeasuredHeight();
-    int actualHeight = 0;
-    for (int i = 0; i < getChildCount(); i++) {
-      View view = getChildAt(i);
-      if (view != null) {
-        actualHeight += view.getMeasuredHeight();
+    if (textWrap.getVisibility() != View.GONE &&
+      MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+      int height = getPaddingTop() + getChildrenHeight() + getPaddingBottom();
+      int overflow = height - MeasureSpec.getSize(heightMeasureSpec);
+      if (overflow > 0) {
+        textParams.height = Math.max(0, textWrap.getMeasuredHeight() - overflow);
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
       }
     }
+
+    int currentHeight = getMeasuredHeight();
+    int actualHeight = getChildrenHeight();
     int diff = Math.min(0, currentHeight - actualHeight);
     for (int i = 0; i < getChildCount(); i++) {
       View view = getChildAt(i);
@@ -142,6 +154,17 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
         view.setTranslationY(diff);
       }
     }
+  }
+
+  private int getChildrenHeight () {
+    int height = 0;
+    for (int i = 0; i < getChildCount(); i++) {
+      View view = getChildAt(i);
+      if (view != null && view.getVisibility() != View.GONE) {
+        height += view.getMeasuredHeight();
+      }
+    }
+    return height;
   }
 
   public static @ColorId int getOptionColorId (@ViewController.OptionColor int color) {
@@ -292,13 +315,13 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
       TextEntity[] parsed = TD.collectAllEntities(context, tdlib, info, false, null);
       setInfo(str, parsed, isTitle, maxLineCount);
     } else {
-      textView.setVisibility(View.GONE);
+      textWrap.setVisibility(View.GONE);
     }
   }
 
   public void setInfo (String text, TextEntity[] entities, boolean isTitle, int maxLineCount) {
     if (!StringUtils.isEmpty(text)) {
-      textView.setVisibility(View.VISIBLE);
+      textWrap.setVisibility(View.VISIBLE);
       textView.setMaxLineCount(maxLineCount);
       if (isTitle) {
         textView.setBoldText(text, entities, false);
@@ -310,12 +333,12 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
         textView.setTextColorId(ColorId.textLight);
       }
     } else {
-      textView.setVisibility(View.GONE);
+      textWrap.setVisibility(View.GONE);
     }
   }
 
   public int getTextHeight () {
-    if (textView.getVisibility() == View.VISIBLE) {
+    if (textWrap.getVisibility() == View.VISIBLE) {
       return textView.getCurrentHeight(UI.getContext(getContext()).getControllerWidth(textView));
     } else {
       return 0;
