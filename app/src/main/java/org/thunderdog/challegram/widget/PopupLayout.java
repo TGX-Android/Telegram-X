@@ -299,13 +299,22 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     return false;
   }
 
+  private boolean needSecureWindow () {
+    if (shouldDisallowScreenshots()) {
+      return true;
+    }
+    BaseActivity context = UI.getContext(getContext());
+    int activityFlags = context != null ? context.getWindow().getAttributes().flags : 0;
+    return BitwiseUtils.hasFlag(activityFlags, WindowManager.LayoutParams.FLAG_SECURE);
+  }
+
   public void checkWindowFlags () {
     if (isHidden || isDismissed || windowAnchorView == null || isTemporarilyHidden)
       return;
     if (window != null) {
       View rootView = window.getContentView().getRootView();
       ViewGroup.LayoutParams layoutParams = rootView.getLayoutParams();
-      boolean disallowScreenShots = shouldDisallowScreenshots();
+      boolean disallowScreenShots = needSecureWindow();
       if (!(layoutParams instanceof WindowManager.LayoutParams) || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT && !rootView.isAttachedToWindow())) {
         // TODO: analyze in what situations container parameters become `android.widget.FrameLayout$LayoutParams`
         // after that, uncomment code below, if it's caused by root view, not by window detachment
@@ -351,7 +360,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
           window.showAtLocation(anchorView, Gravity.NO_GRAVITY, 0, 0);
           window.setBackgroundDrawable(new RootDrawable(UI.getContext(getContext())));
           View rootView = window.getContentView().getRootView();
-          boolean updated = patchPopupWindow(rootView, needFullScreen, shouldDisallowScreenshots());
+          boolean updated = patchPopupWindow(rootView, needFullScreen, needSecureWindow());
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) rootView.getLayoutParams();
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
