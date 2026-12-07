@@ -1943,7 +1943,7 @@ public class MediaCellView extends ViewGroup implements
       if (Config.VIDEO_PLAYER_AVAILABLE) {
         if ((!isPlaying && !hideStaticView && !media.isAutoplay()) || view != getParent()) {
           setHideStaticView(true, true);
-          if (playerView != null) {
+          if (playerView != null && !playerView.showFailureAgain()) {
             playerView.playPause();
           }
           return true;

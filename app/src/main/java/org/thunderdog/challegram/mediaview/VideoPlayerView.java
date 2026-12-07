@@ -119,6 +119,20 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
 
   private final ErrorHandler errorHandler;
 
+  private static final class Failure {
+    private final PlaybackException error;
+    private final @Nullable MediaItem item;
+    private boolean isAwaited;
+
+    private Failure (PlaybackException error, @Nullable MediaItem item) {
+      this.error = error;
+      this.item = item;
+    }
+  }
+
+  // Shown again by its controls until another video is set
+  private @Nullable Failure failure;
+
   public VideoPlayerView (Context context, ViewGroup parentView, int addIndex, boolean enableCropping, ErrorHandler onError) {
     this.context = context;
     this.parentView = parentView;
@@ -503,6 +517,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   }
 
   public void setVideo (@Nullable MediaItem mediaItem) {
+    failure = null;
     if (mediaItem != currentItem) {
       hasWarned = false;
       chosenDecoderFailure = null;
@@ -1054,19 +1069,27 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       restartVideo();
     } else {
       Log.e(Log.TAG_VIDEO, "Unable to play video", error);
-      showError(error, currentItem);
+      Failure failure = new Failure(error, currentItem);
       setVideo(null);
+      this.failure = failure;
+      showFailure(failure);
       if (callback != null) {
         callback.onPlayError();
       }
     }
   }
 
-  private void showError (PlaybackException error, @Nullable MediaItem item) {
+  private void showFailure (Failure failure) {
     if (VideoDecoders.areVideoDecodersQueried()) {
-      errorHandler.onError(error, item);
-    } else {
-      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> errorHandler.onError(error, item)));
+      errorHandler.onError(failure.error, failure.item);
+    } else if (!failure.isAwaited) {
+      failure.isAwaited = true;
+      VideoDecoders.whenVideoDecodersQueried(() -> UI.post(() -> {
+        failure.isAwaited = false;
+        if (this.failure == failure) {
+          errorHandler.onError(failure.error, failure.item);
+        }
+      }));
     }
   }
 
@@ -1145,8 +1168,23 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     return isPlaying;
   }
 
+  private boolean hasFailed () {
+    return !isPlaying && currentItem == null && failure != null;
+  }
+
+  public boolean showFailureAgain () {
+    if (!hasFailed()) {
+      return false;
+    }
+    showFailure(failure);
+    return true;
+  }
+
   public void playPause () {
-    setPlaying(!isPlaying);
+    // Nothing plays after a failure
+    if (!hasFailed()) {
+      setPlaying(!isPlaying);
+    }
   }
 
   private boolean isMuted;
