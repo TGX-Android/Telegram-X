@@ -39,6 +39,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.telegram.AuthorizationListener;
 import org.thunderdog.challegram.telegram.ConnectionListener;
 import org.thunderdog.challegram.telegram.FileUpdateListener;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -59,7 +60,11 @@ import me.vkryl.core.lambda.RunnableBool;
 import me.vkryl.core.reference.ReferenceList;
 import tgx.td.Td;
 
-public class AppUpdater implements InstallStateUpdatedListener, FileUpdateListener, ConnectionListener {
+public class AppUpdater implements
+  InstallStateUpdatedListener,
+  FileUpdateListener,
+  ConnectionListener,
+  AuthorizationListener {
   public interface Listener {
     void onAppUpdateStateChanged (@State int state, @State int oldState, boolean isApk);
     default void onAppUpdateDownloadProgress (long bytesDownloaded, long totalBytesToDownload) { }
@@ -339,6 +344,7 @@ public class AppUpdater implements InstallStateUpdatedListener, FileUpdateListen
           this.telegramChannelFile = updateFile;
           TdApi.File file = updateFile.document.document;
           tdlib.listeners().addFileListener(file.id, this);
+          tdlib.listeners().addAuthorizationChangeListener(this);
           onUpdateAvailable(FlowType.TELEGRAM_CHANNEL,
             file.local.downloadedSize,
             file.expectedSize,
@@ -419,10 +425,35 @@ public class AppUpdater implements InstallStateUpdatedListener, FileUpdateListen
   }
 
   @Override
+  public void onAuthorizationStateChanged (TdApi.AuthorizationState authorizationState) {
+    if (authorizationState.getConstructor() != TdApi.AuthorizationStateClosed.CONSTRUCTOR) {
+      return;
+    }
+    final Tdlib tdlib = telegramChannelTdlib;
+    tdlib.ui().post(() -> {
+      if (telegramChannelTdlib != tdlib || telegramChannelFile == null) {
+        return;
+      }
+      // Ids of files are valid only until TDLib closes
+      tdlib.listeners().removeAuthorizationChangeListener(this);
+      tdlib.listeners().removeFileListener(telegramChannelFile.document.document.id, this);
+      if (state != State.READY_TO_INSTALL) {
+        telegramChannelFile = null;
+        onUpdateUnavailable();
+      }
+    });
+  }
+
+  @Override
   public void onUpdateFile (TdApi.UpdateFile updateFile) {
     telegramChannelTdlib.ui().post(() -> {
+      if (telegramChannelFile == null) {
+        return;
+      }
       TdApi.File currentFile = telegramChannelFile.document.document;
-      if (updateFile.file.id == currentFile.id) {
+      String uniqueId = updateFile.file.remote.uniqueId;
+      if (updateFile.file.id == currentFile.id &&
+        StringUtils.equalsOrBothEmpty(uniqueId, currentFile.remote.uniqueId)) {
         Td.copyTo(updateFile.file, currentFile);
         if (TD.isFileLoadedAndExists(updateFile.file)) {
           onUpdateAvailable(FlowType.TELEGRAM_CHANNEL, updateFile.file.local.downloadedSize, updateFile.file.expectedSize, telegramChannelFile.version, telegramChannelFile.commit, true);
