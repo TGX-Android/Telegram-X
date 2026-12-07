@@ -270,6 +270,9 @@ JNI_FUNC(jstring, getLanguageName, jstring jlanguage) {
   if (language == "tlb") {
     return jni::to_jstring(env, "TL-B");
   }
+  if (language == "typelanguage" || language == "tl") {
+    return jni::to_jstring(env, "TL");
+  }
   const std::string name = getHighlighter().languageName(language);
   return name == language ? nullptr : jni::to_jstring(env, name);
 }
