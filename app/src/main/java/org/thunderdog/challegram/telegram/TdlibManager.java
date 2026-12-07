@@ -307,6 +307,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   private final Object counterLock = new Object();
 
   private int preferredAccountId = TdlibAccount.NO_ID;
+  private int switchingAccountId = TdlibAccount.NO_ID;
   private TdlibAccount currentAccount;
 
   private final TdlibListenersGlobal global = new TdlibListenersGlobal(this);
@@ -1323,7 +1324,10 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
 
   @UiThread
   public void changePreferredAccountId (int accountId, @AccountSwitchReason int reason, @Nullable RunnableBool after) {
-    if (this.preferredAccountId == accountId) {
+    boolean isSwitching = switchingAccountId != TdlibAccount.NO_ID;
+    boolean isLeavingAlready = reason == SWITCH_REASON_UNAUTHORIZED && isSwitching &&
+      !accounts.get(switchingAccountId).isUnauthorized();
+    if (isLeavingAlready || (!isSwitching && this.preferredAccountId == accountId)) {
       if (after != null) after.runWithBool(false);
       return;
     }
@@ -1335,12 +1339,23 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
       if (after != null) after.runWithBool(false);
       return;
     }
+    switchingAccountId = accountId;
+    boolean wasPreferred = this.preferredAccountId == accountId;
     accounts.get(accountId).tdlib().awaitInitialization(() -> {
-      if (accounts.get(accountId).isUnauthorized()) {
-        if (after != null) after.runWithBool(false);
-        return;
-      }
       runOnUiThread(() -> {
+        if (switchingAccountId != accountId) {
+          if (after != null) {
+            after.runWithBool(!wasPreferred && this.preferredAccountId == accountId);
+          }
+          return;
+        }
+        switchingAccountId = TdlibAccount.NO_ID;
+        if (accounts.get(accountId).isUnauthorized() || this.preferredAccountId == accountId) {
+          if (after != null) {
+            after.runWithBool(false);
+          }
+          return;
+        }
         Log.i(Log.TAG_ACCOUNTS, "Switching preferred account %d -> %d, reason:%d", this.preferredAccountId, accountId, reason);
         int oldAccountId = this.preferredAccountId;
         this.preferredAccountId = accountId;
