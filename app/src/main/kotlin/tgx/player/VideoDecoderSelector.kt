@@ -73,6 +73,13 @@ class VideoDecoderSelector(
 
   fun decodingFailure(decoderName: String): Throwable? = decodingFailures[decoderName]
 
+  fun addDecodingFailure(decoderName: String, error: Throwable) {
+    decodingFailures[decoderName] = error
+  }
+
+  fun hasFailed(decoderName: String): Boolean =
+    decoderName in startFailures || decoderName in decodingFailures
+
   fun leaveOut(decoder: MediaCodecInfo, error: Throwable): Boolean {
     // ExoPlayer starts them in this order, so those before it have failed to start
     val decoders = decodersByType[decoder.mimeType].orEmpty()

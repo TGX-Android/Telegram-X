@@ -14,23 +14,40 @@
 
 package tgx.player
 
+import androidx.annotation.StringRes
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.vp9.VpxLibrary
+import org.thunderdog.challegram.R
 
 class VideoDecoderOption(
   @JvmField val name: String,
   @JvmField val isHardware: Boolean,
   @JvmField val isExtension: Boolean,
   @JvmField val claimsFormat: Boolean
-)
+) {
+  @get:StringRes
+  val titleRes: Int
+    get() = when {
+      isExtension -> R.string.VideoDecoderInApp
+      isHardware -> {
+        if (claimsFormat) R.string.VideoDecoderHardware else R.string.VideoDecoderHardwareLimit
+      }
+      claimsFormat -> R.string.VideoDecoderSoftware
+      else -> R.string.VideoDecoderSoftwareLimit
+    }
+}
 
 fun findVideoDecoders(
   format: Format,
   selector: VideoDecoderSelector,
-  support: VideoFormatSupport
+  support: VideoFormatSupport,
+  currentDecoder: String?
 ): List<VideoDecoderOption> {
-  val system = selector.decodersOf(format).map {
+  val isOffered = { name: String -> name == currentDecoder || !selector.hasFailed(name) }
+  val system = selector.decodersOf(format).filter {
+    isOffered(it.name)
+  }.map {
     VideoDecoderOption(
       name = it.name,
       isHardware = it.hardwareAccelerated,
@@ -38,18 +55,24 @@ fun findVideoDecoders(
       claimsFormat = support.claimsFormat(it, format)
     )
   }
-  val vpxVersion = if (format.sampleMimeType == MimeTypes.VIDEO_VP9 && VpxLibrary.isAvailable()) {
-    VpxLibrary.getVersion()
-  } else {
-    null
-  }
-  if (vpxVersion == null) {
+  val decodesFormat = format.sampleMimeType == MimeTypes.VIDEO_VP9 && VpxLibrary.isAvailable() &&
+    (VpxLibrary.isHighBitDepthSupported() || !isHighBitDepthVp9(format))
+  val name = if (decodesFormat) "libvpx${VpxLibrary.getVersion()}" else null
+  if (name == null || !isOffered(name)) {
     return system
   }
   return system + VideoDecoderOption(
-    name = "libvpx$vpxVersion",
+    name = name,
     isHardware = false,
     isExtension = true,
     claimsFormat = true
   )
+}
+
+internal fun isHighBitDepthVp9(format: Format): Boolean {
+  val profile = format.codecs.orEmpty()
+    .substringAfter("vp09.", "")
+    .substringBefore('.')
+    .toIntOrNull() ?: 0
+  return profile >= 2 || (format.colorInfo?.lumaBitdepth ?: 0) > 8
 }

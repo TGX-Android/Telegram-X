@@ -88,6 +88,7 @@ import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
 import tgx.player.SoftwareVideo;
 import tgx.player.VideoDecoderOption;
+import tgx.player.VideoFailure;
 import tgx.td.Td;
 
 public class MediaCellView extends ViewGroup implements
@@ -1919,6 +1920,9 @@ public class MediaCellView extends ViewGroup implements
     default boolean onSoftwareVideo (MediaItem item, SoftwareVideo softwareVideo) {
       return false;
     }
+    default boolean onVideoFailure (MediaItem item, VideoFailure failure) {
+      return false;
+    }
     void onCanSeekChanged (MediaItem item, boolean canSeek);
     void onSeekProgress (MediaItem item, long now, long duration, float progress);
     void onPlayPause (MediaItem item, boolean isPlaying);
@@ -2187,6 +2191,11 @@ public class MediaCellView extends ViewGroup implements
   @Override
   public boolean onSoftwareVideo (SoftwareVideo softwareVideo) {
     return callback != null && callback.onSoftwareVideo(media, softwareVideo);
+  }
+
+  @Override
+  public boolean onVideoFailure (VideoFailure failure) {
+    return callback != null && callback.onVideoFailure(media, failure);
   }
 
   @Override

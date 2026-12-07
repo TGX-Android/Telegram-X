@@ -113,7 +113,7 @@ fun findSoftwareVideo(
   return SoftwareVideo(reason, format, decoderName, error, decoders, support)
 }
 
-private fun videoCodecName(format: Format): String = when (format.sampleMimeType) {
+internal fun videoCodecName(format: Format): String = when (format.sampleMimeType) {
   MimeTypes.VIDEO_H263 -> "H.263"
   MimeTypes.VIDEO_H264 -> "H.264"
   MimeTypes.VIDEO_H265 -> "HEVC"
