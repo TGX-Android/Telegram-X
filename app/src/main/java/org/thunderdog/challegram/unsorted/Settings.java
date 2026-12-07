@@ -243,6 +243,7 @@ public class Settings {
   private static final String KEY_CHAT_DO_NOT_TRANSLATE_MODE = "settings_chat_do_not_translate_mode";
   private static final String KEY_CHAT_DO_NOT_TRANSLATE_LIST = "settings_chat_do_not_translate_list";
   private static final String KEY_CHAT_TRANSLATE_RECENTS = "language_recents";
+  private static final String KEY_CODE_LANGUAGE_RECENTS = "code_language_recents";
   private static final String KEY_DEFAULT_LANGUAGE_FOR_TRANSLATE_DRAFT = "language_draft_translate";
   private static final String KEY_INSTANT_VIEW = "settings_iv_mode";
   private static final String KEY_RESTRICT_CONTENT = "settings_restrict_content";
@@ -1276,6 +1277,21 @@ public class Settings {
 
   public void clearTranslateLanguageRecents () {
     pmc.remove(KEY_CHAT_TRANSLATE_RECENTS);
+  }
+
+  public ArrayList<String> getCodeLanguageRecents () {
+    final String[] recents = pmc.getStringArray(KEY_CODE_LANGUAGE_RECENTS);
+    return recents != null ? new ArrayList<>(Arrays.asList(recents)) : new ArrayList<>();
+  }
+
+  public void addCodeLanguageRecent (String language) {
+    final ArrayList<String> recents = getCodeLanguageRecents();
+    recents.remove(language);
+    recents.add(0, language);
+    while (recents.size() > 5) {
+      recents.remove(recents.size() - 1);
+    }
+    pmc.putStringArray(KEY_CODE_LANGUAGE_RECENTS, recents.toArray(new String[0]));
   }
 
   public static final int CHAT_MODE_2LINE = 1;

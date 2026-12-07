@@ -47,6 +47,7 @@ import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewParent;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -68,6 +69,8 @@ import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
+import org.thunderdog.challegram.component.popups.CodeLanguageController;
+import org.thunderdog.challegram.component.popups.ModernActionedLayout;
 import org.thunderdog.challegram.component.sticker.TGStickerObj;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Background;
@@ -117,6 +120,7 @@ import org.thunderdog.challegram.util.CharacterStyleFilter;
 import org.thunderdog.challegram.util.ExternalEmojiFilter;
 import org.thunderdog.challegram.util.FinalNewLineFilter;
 import org.thunderdog.challegram.util.TextSelection;
+import org.thunderdog.challegram.util.text.CodeLanguageDetector;
 import org.thunderdog.challegram.util.text.RippleDrawable;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSets;
@@ -127,6 +131,7 @@ import org.thunderdog.challegram.util.text.quotes.QuoteBackground;
 import org.thunderdog.challegram.util.text.quotes.QuoteSpan;
 import org.thunderdog.challegram.widget.InputWrapperWrapper;
 import org.thunderdog.challegram.widget.NoClipEditText;
+import org.thunderdog.challegram.widget.PopupLayout;
 
 import java.io.InputStream;
 import java.lang.annotation.Retention;
@@ -142,6 +147,7 @@ import me.vkryl.android.animator.ListAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import me.vkryl.android.text.CodePointCountFilter;
 import me.vkryl.android.util.SingleViewProvider;
+import me.vkryl.android.util.ViewProvider;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.Destroyable;
@@ -322,7 +328,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
               overrideResId = R.string.TextFormatStrikethrough;
               type = new TdApi.TextEntityTypeStrikethrough();
             } else if (itemId == R.id.btn_monospace) {
-              overrideResId = R.string.TextFormatMonospace;
+              overrideResId = R.string.TextFormatCode;
               type = new TdApi.TextEntityTypeCode();
             } else if (itemId == R.id.btn_link) {
               overrideResId = R.string.TextFormatLink;
@@ -450,7 +456,8 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     } else if (id == R.id.btn_underline) {
       type = new TdApi.TextEntityTypeUnderline();
     } else if (id == R.id.btn_monospace) {
-      type = new TdApi.TextEntityTypeCode();
+      showCodeOptions(selection.start, selection.end);
+      return true;
     } else if (id == R.id.btn_link) {
       URLSpan[] existingSpans = getText().getSpans(selection.start, selection.end, URLSpan.class);
       URLSpan existingSpan = existingSpans != null && existingSpans.length > 0 ? existingSpans[0] : null;
@@ -1873,7 +1880,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         break;
     }
     // Before the listeners of touches of the field, e.g. the one that closes the formatting panel
-    if (onQuoteButtonTouchEvent(event)) {
+    if (onQuoteButtonTouchEvent(event) || onCodeHeaderTouchEvent(event)) {
       return true;
     }
     return super.dispatchTouchEvent(event);
@@ -2137,6 +2144,342 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     for (int i = 0; i < codeBlocks.size(); i++) {
       codeBlocks.get(i).setVisibleRange(nearStart, nearEnd, aroundStart, aroundEnd, isDrawing);
     }
+  }
+
+  private static final int CODE_NONE = 0, CODE_INLINE = 1, CODE_BLOCK = 2, CODE_HIGHLIGHTED = 3;
+
+  private int getCodeKind (int start, int end) {
+    final Editable text = getText();
+    final CodeBlockSpan block = CodeBlockSpan.findIntersecting(text, codeBlocks, start, end);
+    if (block != null) {
+      // A part of a block is of none of the kinds, as each of them makes it code of its own
+      return findBlockAroundPart(start, end) != null ? CODE_NONE :
+        block.getLanguage().isEmpty() ? CODE_BLOCK : CODE_HIGHLIGHTED;
+    }
+    for (Object span : text.getSpans(start, end, Object.class)) {
+      final TdApi.TextEntityType[] types = TD.toEntityType(span);
+      if (types != null) {
+        for (TdApi.TextEntityType type : types) {
+          if (type.getConstructor() == TdApi.TextEntityTypeCode.CONSTRUCTOR) {
+            return CODE_INLINE;
+          }
+        }
+      }
+    }
+    return CODE_NONE;
+  }
+
+  private void showCodeOptions (int start, int end) {
+    final int kind = getCodeKind(start, end);
+    final int[] icons = {
+      R.drawable.baseline_code_24,
+      R.drawable.baseline_format_text_24,
+      R.drawable.baseline_palette_24
+    };
+    final int[] colors = {
+      ViewController.OptionColor.NORMAL,
+      ViewController.OptionColor.NORMAL,
+      ViewController.OptionColor.NORMAL
+    };
+    if (kind != CODE_NONE) {
+      icons[kind - 1] = R.drawable.baseline_check_24;
+      colors[kind - 1] = ViewController.OptionColor.BLUE;
+    }
+    boundController.showOptions(
+      null,
+      new int[] {R.id.btn_codeInline, R.id.btn_codeBlock, R.id.btn_codeHighlighted},
+      new String[] {
+        Lang.getString(R.string.TextFormatCodeInline),
+        Lang.getString(R.string.TextFormatCodeBlock),
+        Lang.getString(R.string.TextFormatCodeHighlighted)
+      },
+      colors,
+      icons,
+      (view, id) -> {
+        // The selection of the moment of the tap, as the field stays editable under the options
+        final TextSelection selection = getTextSelection();
+        if (selection != null && !selection.isEmpty()) {
+          final int newKind = id == R.id.btn_codeInline ? CODE_INLINE :
+            id == R.id.btn_codeBlock ? CODE_BLOCK : CODE_HIGHLIGHTED;
+          final boolean isCurrent = newKind == getCodeKind(selection.start, selection.end);
+          setCode(selection.start, selection.end, isCurrent ? CODE_NONE : newKind);
+        }
+        return true;
+      }
+    );
+  }
+
+  private void setCode (int start, int end, int kind) {
+    if (kind == CODE_HIGHLIGHTED) {
+      final String code = TextUtils.substring(getText(), start, end);
+      final String language = CodeLanguageDetector.detect(code);
+      if (language != null) {
+        replaceCode(start, end, new TdApi.TextEntityTypePreCode(language));
+      } else {
+        // The field can't change under the languages, which close the keyboard
+        showCodeLanguages("", null, chosen -> replaceCode(start, end, codeBlockType(chosen)));
+      }
+    } else {
+      replaceCode(start, end, kind == CODE_INLINE ? new TdApi.TextEntityTypeCode() :
+        kind == CODE_BLOCK ? new TdApi.TextEntityTypePre() : null);
+    }
+  }
+
+  private void replaceCode (int start, int end, @Nullable TdApi.TextEntityType type) {
+    if (end > getLength()) {
+      return;
+    }
+    final CodeBlockSpan block = type != null ? findBlockAroundPart(start, end) : null;
+    if (block != null) {
+      makeCodeOfPart(block, start, end, type);
+      return;
+    }
+    clearSpans(start, end, new TdApi.TextEntityTypeCode());
+    if (type != null) {
+      setSpan(start, end, type);
+    }
+  }
+
+  private static int trimLineBreaksEnd (Spanned text, int start, int end) {
+    // A selection of whole lines also takes the line break after them
+    while (end > start && text.charAt(end - 1) == '\n') {
+      end--;
+    }
+    return end;
+  }
+
+  private static int trimLineBreaksStart (Spanned text, int start, int end) {
+    while (start < end && text.charAt(start) == '\n') {
+      start++;
+    }
+    return start;
+  }
+
+  @Nullable
+  private CodeBlockSpan findBlockAroundPart (int start, int end) {
+    final Editable text = getText();
+    end = trimLineBreaksEnd(text, start, end);
+    start = trimLineBreaksStart(text, start, end);
+    final CodeBlockSpan block = CodeBlockSpan.findIntersecting(text, codeBlocks, start, end);
+    if (block == null) {
+      return null;
+    }
+    final int blockStart = text.getSpanStart(block.entitySpan);
+    final int blockEnd = text.getSpanEnd(block.entitySpan);
+    return start >= blockStart && end <= blockEnd && (start > blockStart || end < blockEnd) ?
+      block : null;
+  }
+
+  private void makeCodeOfPart (
+    CodeBlockSpan block,
+    int start,
+    int end,
+    TdApi.TextEntityType type
+  ) {
+    // The rest of the block keeps its kind, on lines of its own before and after the part
+    final Editable text = getText();
+    end = trimLineBreaksEnd(text, start, end);
+    start = trimLineBreaksStart(text, start, end);
+    if (start == end) {
+      return;
+    }
+    final Object span = block.entitySpan;
+    final int blockStart = text.getSpanStart(span);
+    final boolean breakBefore = start > blockStart && text.charAt(start - 1) != '\n';
+    final boolean breakAfter = end < text.getSpanEnd(span) && text.charAt(end) != '\n';
+    final int length = text.length();
+    isUpdatingCodeBlocks = true;
+    try {
+      if (breakAfter) {
+        text.insert(end, "\n");
+      }
+      if (breakBefore && text.length() == length + (breakAfter ? 1 : 0)) {
+        text.insert(start, "\n");
+      }
+    } finally {
+      isUpdatingCodeBlocks = false;
+    }
+    final int inserted = text.length() - length;
+    if (inserted != (breakBefore ? 1 : 0) + (breakAfter ? 1 : 0)) {
+      // A filter refused a line break, e.g. at the limit of a caption, so nothing changes
+      if (inserted > 0) {
+        text.delete(end, end + inserted);
+      }
+      return;
+    }
+    final int partStart = start + (breakBefore ? 1 : 0);
+    final int partEnd = end + (breakBefore ? 1 : 0);
+    final int blockEnd = text.getSpanEnd(span);
+    text.removeSpan(span);
+    final int flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+    if (partStart > blockStart) {
+      text.setSpan(span, blockStart, partStart - 1, flags);
+    }
+    if (partEnd < blockEnd) {
+      final Object spanAfter = partStart > blockStart ? TD.cloneSpan(span) : span;
+      text.setSpan(spanAfter, partEnd + 1, blockEnd, flags);
+    }
+    setSpan(partStart, partEnd, type);
+  }
+
+  private static TdApi.TextEntityType codeBlockType (String language) {
+    return language.isEmpty() ?
+      new TdApi.TextEntityTypePre() :
+      new TdApi.TextEntityTypePreCode(language);
+  }
+
+  private void changeCodeLanguage (CodeBlockSpan block) {
+    final Editable text = getText();
+    final String code = TextUtils.substring(
+      text,
+      text.getSpanStart(block.entitySpan),
+      text.getSpanEnd(block.entitySpan)
+    );
+    showCodeLanguages(block.getLanguage(), CodeLanguageDetector.detect(code), language -> {
+      final int start = getText().getSpanStart(block.entitySpan);
+      if (start == -1 || CodeLanguageController.isSameLanguage(language, block.getLanguage())) {
+        return;
+      }
+      // Where it was, not on the code of the block
+      final int selectionStart = getSelectionStart();
+      final int selectionEnd = getSelectionEnd();
+      setSpan(start, getText().getSpanEnd(block.entitySpan), codeBlockType(language));
+      setSelection(selectionStart, selectionEnd);
+    });
+  }
+
+  private void showCodeLanguages (
+    String language,
+    @Nullable String detectedLanguage,
+    CodeLanguageController.Delegate delegate
+  ) {
+    // Above the popup of the field, e.g. the viewer of media, which may cover the status bar
+    boolean overlayStatusBar = false;
+    for (ViewParent parent = getParent(); parent != null; parent = parent.getParent()) {
+      if (parent instanceof PopupLayout) {
+        overlayStatusBar = ((PopupLayout) parent).shouldOverlayStatusBar();
+        break;
+      }
+    }
+    ModernActionedLayout.showCodeLanguages(
+      boundController,
+      overlayStatusBar,
+      language,
+      detectedLanguage,
+      delegate
+    );
+  }
+
+  private boolean isCodeHeaderTouch;
+  private @Nullable CodeBlockSpan pressedCodeBlock;
+  private @Nullable MotionEvent codeHeaderDown;
+  private final ViewProvider codeHeaderViewProvider = new SingleViewProvider(this) {
+    @Override
+    public void invalidate (Rect dirty) {
+      // The ripple is in coordinates of the text, not of the view
+      invalidate();
+    }
+  };
+
+  @Nullable
+  private CodeBlockSpan findCodeHeader (float x, float y) {
+    final int left = Math.max(getPaddingLeft() - Screen.dp(QuoteBackground.QUOTE_LEFT_PADDING), 0);
+    final int right = Math.min(
+      getWidth() - getPaddingRight() + Screen.dp(QuoteBackground.CODE_RIGHT_PADDING),
+      getWidth()
+    );
+    // Where headers are drawn
+    if (x < left || x > right || y < getPaddingTop() || y > getHeight() - getPaddingBottom()) {
+      return null;
+    }
+    final float textY = y - getPaddingTop() + getScrollY();
+    for (int i = 0; i < codeBlocks.size(); i++) {
+      if (codeBlocks.get(i).isHeaderAt(textY)) {
+        return codeBlocks.get(i);
+      }
+    }
+    return null;
+  }
+
+  private boolean onCodeHeaderTouchEvent (MotionEvent e) {
+    final int action = e.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      resetCodeHeaderTouch();
+      final CodeBlockSpan block = isEnabled() ? findCodeHeader(e.getX(), e.getY()) : null;
+      if (block == null) {
+        return false;
+      }
+      isCodeHeaderTouch = true;
+      pressedCodeBlock = block;
+      codeHeaderDown = MotionEvent.obtain(e);
+      block.pressHeader(codeHeaderViewProvider, e.getX() + getScrollX(), e.getY() + getScrollY());
+      return true;
+    }
+    if (!isCodeHeaderTouch) {
+      return false;
+    }
+    switch (action) {
+      case MotionEvent.ACTION_POINTER_DOWN: {
+        // Another finger ends the press: nothing opens and nothing scrolls until all are lifted
+        cancelCodeHeaderPress();
+        break;
+      }
+      case MotionEvent.ACTION_MOVE: {
+        if (pressedCodeBlock == null || codeHeaderDown == null) {
+          break;
+        }
+        final float distance = Math.max(
+          Math.abs(e.getX() - codeHeaderDown.getX()),
+          Math.abs(e.getY() - codeHeaderDown.getY())
+        );
+        if (distance > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+          // A drag scrolls the field as it would from any other place
+          final MotionEvent down = codeHeaderDown;
+          codeHeaderDown = null;
+          resetCodeHeaderTouch();
+          super.dispatchTouchEvent(down);
+          down.recycle();
+          return false;
+        }
+        break;
+      }
+      case MotionEvent.ACTION_UP: {
+        final CodeBlockSpan block = pressedCodeBlock;
+        final long downTime = codeHeaderDown != null ? codeHeaderDown.getEventTime() : 0;
+        final boolean isClick = block != null &&
+          e.getEventTime() - downTime < ViewConfiguration.getLongPressTimeout() &&
+          findCodeHeader(e.getX(), e.getY()) == block;
+        if (isClick) {
+          pressedCodeBlock = null;
+          block.releaseHeader(true);
+          ViewUtils.onClick(this);
+          changeCodeLanguage(block);
+        }
+        resetCodeHeaderTouch();
+        break;
+      }
+      case MotionEvent.ACTION_CANCEL: {
+        resetCodeHeaderTouch();
+        break;
+      }
+    }
+    return true;
+  }
+
+  private void cancelCodeHeaderPress () {
+    if (pressedCodeBlock != null) {
+      pressedCodeBlock.releaseHeader(false);
+      pressedCodeBlock = null;
+    }
+  }
+
+  private void resetCodeHeaderTouch () {
+    cancelCodeHeaderPress();
+    if (codeHeaderDown != null) {
+      codeHeaderDown.recycle();
+      codeHeaderDown = null;
+    }
+    isCodeHeaderTouch = false;
   }
 
   private boolean deleteBeforeCodeBlock () {

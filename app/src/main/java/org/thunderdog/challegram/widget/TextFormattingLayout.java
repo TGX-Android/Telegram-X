@@ -333,7 +333,7 @@ public class TextFormattingLayout extends FrameLayout implements TranslationsMan
   }
 
   private void setOrRemoveSpan (int id) {
-    if (id == R.id.btn_plain) {
+    if (id == R.id.btn_plain || id == R.id.btn_monospace) {
       inputView.setSpan(id);
     } else {
       int flag = buttonsData.get(id).flag;

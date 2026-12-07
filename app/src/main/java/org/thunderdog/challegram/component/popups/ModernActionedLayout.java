@@ -12,10 +12,13 @@
  */
 package org.thunderdog.challegram.component.popups;
 
+import android.view.View;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.component.attach.MediaBottomBaseController;
 import org.thunderdog.challegram.component.attach.MediaLayout;
 import org.thunderdog.challegram.data.TGMessage;
@@ -40,6 +43,48 @@ public class ModernActionedLayout extends MediaLayout {
 
   public static void showJoinRequests (ViewController<?> context, long chatId, TdApi.ChatJoinRequestsInfo requestsInfo) {
     showDeferredMal(context, (mal) -> new JoinRequestsController(mal, chatId, requestsInfo));
+  }
+
+  public static void showCodeLanguages (
+    ViewController<?> context,
+    boolean overlayStatusBar,
+    String language,
+    @Nullable String detectedLanguage,
+    CodeLanguageController.Delegate delegate
+  ) {
+    final Runnable show = () -> showMal(context, overlayStatusBar, (mal) ->
+      new CodeLanguageController(mal, language, detectedLanguage, delegate)
+    );
+    final BaseActivity activity = context.context();
+    if (activity.isCodeLanguagesWaiting()) {
+      return;
+    }
+    if (!context.getKeyboardState()) {
+      show.run();
+      return;
+    }
+    // At its full height, so only once the keyboard has closed and the window stopped changing
+    activity.setCodeLanguagesWaiting(true);
+    context.hideSoftwareKeyboard();
+    final View root = activity.getRootView();
+    root.postOnAnimation(new Runnable() {
+      private int lastHeight = -1, stableFrames, frames;
+
+      @Override
+      public void run () {
+        final int height = root.getHeight();
+        stableFrames = height == lastHeight && !context.getKeyboardState() ? stableFrames + 1 : 0;
+        lastHeight = height;
+        if (context.isDestroyed()) {
+          activity.setCodeLanguagesWaiting(false);
+        } else if (stableFrames >= 3 || ++frames >= 60) {
+          activity.setCodeLanguagesWaiting(false);
+          show.run();
+        } else {
+          root.postOnAnimation(this);
+        }
+      }
+    });
   }
 
   public static void showJoinDialog (ViewController<?> context, TdApi.ChatInviteLinkInfo inviteLinkInfo, Runnable onJoinClicked) {
@@ -67,10 +112,18 @@ public class ModernActionedLayout extends MediaLayout {
   }
 
   private static void showMal (ViewController<?> context, MalDataProvider<?> provider) {
+    showMal(context, false, provider);
+  }
+
+  private static void showMal (
+    ViewController<?> context,
+    boolean overlayStatusBar,
+    MalDataProvider<?> provider
+  ) {
     ModernActionedLayout mal = new ModernActionedLayout(context);
     mal.setController(provider.provide(mal));
     mal.initCustom();
-    mal.show();
+    mal.show(overlayStatusBar);
   }
 
   private static void showDeferredMal (ViewController<?> context, MalDataProvider<?> provider) {

@@ -611,6 +611,11 @@
   <string name="Copy">Copy</string>
   <string name="CopyText">Copy text</string>
   <string name="CodeBlockTitle">Code</string>
+  <string name="CodeLanguage">Language</string>
+  <string name="CodeLanguageNone">No language</string>
+  <string name="CodeLanguageDetected">Detected</string>
+  <string name="CodeLanguages">All languages</string>
+  <string name="CodeLanguageNotFound">Language not found</string>
   <string name="CopyCoordinates">Copy coordinates</string>
   <string name="CopiedCoordinates">Coordinates have been copied to the clipboard</string>
   <string name="CopyLink">Copy link</string>
@@ -3070,7 +3075,10 @@
   <string name="TextFormatClear">Clear formatting</string>
   <string name="TextFormatBold">Bold</string>
   <string name="TextFormatItalic">Italic</string>
-  <string name="TextFormatMonospace">Monospace</string>
+  <string name="TextFormatCode">Code</string>
+  <string name="TextFormatCodeInline">Inline</string>
+  <string name="TextFormatCodeBlock">Block</string>
+  <string name="TextFormatCodeHighlighted">Highlighted Block</string>
   <string name="TextFormatSpoiler">Spoiler</string>
   <string name="TextFormatQuote">Quote</string>
   <string name="TextFormatStrikethrough">Strikethrough</string>

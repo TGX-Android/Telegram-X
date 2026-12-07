@@ -29,7 +29,7 @@
     android:showAsAction="ifRoom"
     android:icon="@drawable/baseline_code_24"
     android:menuCategory="secondary"
-    android:title="@string/TextFormatMonospace" />
+    android:title="@string/TextFormatCode" />
   <item android:id="@id/btn_spoiler"
     android:showAsAction="ifRoom"
     android:icon="@drawable/baseline_eye_off_24"

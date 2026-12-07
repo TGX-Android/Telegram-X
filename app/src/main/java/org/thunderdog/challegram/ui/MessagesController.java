@@ -3740,7 +3740,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           icons.append(R.drawable.baseline_strikethrough_s_24);
 
           ids.append(R.id.btn_monospace);
-          strings.append(R.string.TextFormatMonospace);
+          strings.append(R.string.TextFormatCode);
           icons.append(R.drawable.baseline_code_24);
 
           ids.append(R.id.btn_spoiler);

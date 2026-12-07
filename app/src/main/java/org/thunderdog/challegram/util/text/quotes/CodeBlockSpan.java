@@ -17,6 +17,7 @@ package org.thunderdog.challegram.util.text.quotes;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.os.Build;
@@ -53,6 +54,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 
+import me.vkryl.android.util.ViewProvider;
 import tgx.td.Td;
 
 public class CodeBlockSpan implements NoCopySpan {
@@ -68,6 +70,7 @@ public class CodeBlockSpan implements NoCopySpan {
   private final EdgeSpan header = new EdgeSpan(this, true);
   private final EdgeSpan footer = new EdgeSpan(this, false);
   private final RippleDrawable background = new RippleDrawable();
+  private final RippleDrawable headerRipple = new RippleDrawable();
   private final RectF barRect = new RectF();
   private String title;
   private int laidMarginTop = -1, laidMarginBottom = -1;
@@ -108,6 +111,30 @@ public class CodeBlockSpan implements NoCopySpan {
   static boolean isMovedWithText (Object span) {
     return span instanceof TokenSpan || span instanceof EdgeSpan || span instanceof ColoredPart ||
       span instanceof CodeBlockSpan || isBlockSpan(span);
+  }
+
+  public String getLanguage () {
+    return languageOf(entitySpan);
+  }
+
+  public boolean isHeaderAt (float y) {
+    // In coordinates of the text, as of the last frame
+    return y >= top && y < headerBottom;
+  }
+
+  public void pressHeader (ViewProvider viewProvider, float x, float y) {
+    // x and y in coordinates of the drawing of the field
+    headerRipple.setViewProvider(viewProvider);
+    headerRipple.setMainColor(getColor(ColorId.blockQuoteLine), .25f);
+    headerRipple.press((int) x - headerRipple.bounds.left, (int) y - headerRipple.bounds.top);
+  }
+
+  public void releaseHeader (boolean isClick) {
+    if (isClick) {
+      headerRipple.performClick(null);
+    } else {
+      headerRipple.performCancelTouch();
+    }
   }
 
   private static String languageOf (CustomTypefaceSpan span) {
@@ -312,10 +339,17 @@ public class CodeBlockSpan implements NoCopySpan {
     background.drawBackground(c, getColor(ColorId.codeBlockBackground));
     final int lineColor = getColor(ColorId.blockQuoteLine);
     final int headerBottomY = offsetY + headerBottom;
+    final Rect headerBounds = headerRipple.bounds;
+    if (headerBounds.left != left || headerBounds.top != blockTop ||
+      headerBounds.right != right || headerBounds.bottom != headerBottomY) {
+      headerRipple.setBounds(left, blockTop, right, headerBottomY);
+      headerRipple.setRadius(Screen.dp(1.5f), radius, 0, 0);
+    }
     if (headerBottomY > visibleTop && blockTop < visibleBottom) {
       final int saveCount = Views.save(c);
       c.clipRect(left, blockTop, right, headerBottomY);
       background.drawBackground(c, getColor(ColorId.codeBlockHeader));
+      headerRipple.draw(c);
       final int titleRight = right - Screen.dp(QuoteBackground.CODE_RIGHT_PADDING);
       if (textLeft + QuoteBackground.getTitleWidth(title) > titleRight) {
         c.clipRect(textLeft, blockTop, titleRight, headerBottomY);

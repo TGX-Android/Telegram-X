@@ -20,6 +20,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #define ZLIB_CONST
@@ -210,6 +211,12 @@ static const std::map<std::string, std::string> &getLanguagesByTitle () {
   return languages;
 }
 
+// Names in use besides those of the grammars, and the grammars they name
+static const std::pair<const char *, const char *> otherNames[] = {
+  {"fif", "fift"},
+  {"tl-b", "tlb"}
+};
+
 static std::string languageOf (JNIEnv *env, jstring jlanguage) {
   // Names of languages in grammars are in lower case, and entities may have any case
   const std::string field = jni::from_jstring(env, jlanguage);
@@ -228,11 +235,10 @@ static std::string languageOf (JNIEnv *env, jstring jlanguage) {
   if (found != languagesByTitle.end()) {
     return found->second;
   }
-  if (language == "fif") {
-    return "fift";
-  }
-  if (language == "tl-b") {
-    return "tlb";
+  for (const auto &name : otherNames) {
+    if (language == name.first) {
+      return name.second;
+    }
   }
   return language;
 }
@@ -285,6 +291,44 @@ JNI_FUNC(jintArray, highlightCode, jstring jcode, jstring jlanguage) {
   jintArray result = env->NewIntArray((jsize) ranges.size());
   if (result != nullptr) {
     env->SetIntArrayRegion(result, 0, (jsize) ranges.size(), ranges.data());
+  }
+  return result;
+}
+
+JNI_FUNC(jobjectArray, getCodeLanguages) {
+  // The id, the name and the other names separated by commas of each language, one after another
+  const std::vector<LanguageGroup> groups = getHighlighter().languageGroups();
+  jobjectArray result = env->NewObjectArray(
+    (jsize) (groups.size() * 3),
+    jni_class::String(env),
+    nullptr
+  );
+  if (result == nullptr) {
+    return nullptr;
+  }
+  jsize index = 0;
+  for (const auto &group : groups) {
+    std::string aliases;
+    for (const auto &alias : group.aliases) {
+      if (!aliases.empty()) {
+        aliases += ',';
+      }
+      aliases += alias;
+    }
+    for (const auto &name : otherNames) {
+      if (group.id == name.second) {
+        if (!aliases.empty()) {
+          aliases += ',';
+        }
+        aliases += name.first;
+      }
+    }
+    const std::string *values[] = {&group.id, &group.name, &aliases};
+    for (const std::string *value : values) {
+      jstring jValue = jni::to_jstring(env, *value);
+      env->SetObjectArrayElement(result, index++, jValue);
+      env->DeleteLocalRef(jValue);
+    }
   }
   return result;
 }

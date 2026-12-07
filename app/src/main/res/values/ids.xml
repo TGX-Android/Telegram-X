@@ -219,6 +219,7 @@
   <item type="id" name="controller_createPoll" />
   <item type="id" name="controller_chatJoinRequests" />
   <item type="id" name="controller_messageSeen" />
+  <item type="id" name="controller_codeLanguage" />
   <item type="id" name="controller_joinDialog" />
   <item type="id" name="controller_giftDialog" />
 
@@ -817,6 +818,9 @@
   <item type="id" name="btn_strikethrough" />
   <item type="id" name="btn_underline" />
   <item type="id" name="btn_monospace" />
+  <item type="id" name="btn_codeInline" />
+  <item type="id" name="btn_codeBlock" />
+  <item type="id" name="btn_codeHighlighted" />
   <item type="id" name="btn_link" />
   <item type="id" name="btn_quote" />
   <item type="id" name="btn_inlinePlayPause" />
