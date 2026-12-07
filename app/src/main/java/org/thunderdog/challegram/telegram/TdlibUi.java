@@ -793,7 +793,10 @@ public class TdlibUi extends Handler {
       @Override
       public void act () {
         if (chat[0] != null) {
-          openChat(context, chat[0], null);
+          openChat(
+            context.isSameTdlib(tdlib) ? context : new TdlibContext(context.context(), tdlib),
+            chat[0], null
+          );
         } else if (error[0] != null) {
           UI.showError(error[0]);
         }
@@ -2679,7 +2682,9 @@ public class TdlibUi extends Handler {
     }
     ViewController<?> c = context.context().navigation().getCurrentStackItem();
     if (c != null) {
-      ModernActionedLayout.showJoinDialog(c, inviteLinkInfo, () -> joinChatByInviteLink(context, inviteLink, inviteLinkInfo, openParameters));
+      ModernActionedLayout.showJoinDialog(c, tdlib, inviteLinkInfo, () ->
+        joinChatByInviteLink(context, inviteLink, inviteLinkInfo, openParameters)
+      );
     }
     return;
   }
@@ -4219,7 +4224,8 @@ public class TdlibUi extends Handler {
             }
           } else {
             post(() -> {
-              ModernActionedLayout.showGiftCode(context.context().navigation().getCurrentStackItem(), code, null, info);
+              ViewController<?> current = context.context().navigation().getCurrentStackItem();
+              ModernActionedLayout.showGiftCode(current, tdlib, code, null, info);
               if (after != null) {
                 after.runWithBool(true);
               }
@@ -4351,7 +4357,7 @@ public class TdlibUi extends Handler {
   }
 
   public void editLoginEmail (ViewController<?> context) {
-    context.tdlib().send(new TdApi.GetPasswordState(), (passwordState, error) -> {
+    tdlib.send(new TdApi.GetPasswordState(), (passwordState, error) -> {
       if (passwordState != null) {
         context.runOnUiThreadOptional(() -> {
           editLoginEmail(context, passwordState);
@@ -4362,7 +4368,7 @@ public class TdlibUi extends Handler {
 
   public void editLoginEmail (ViewController<?> context, @NonNull TdApi.PasswordState passwordState) {
     Runnable act = () -> {
-      PasswordController controller = new PasswordController(context.context(), context.tdlib());
+      PasswordController controller = new PasswordController(context.context(), tdlib);
       controller.setArguments(new PasswordController.Args(PasswordController.MODE_LOGIN_EMAIL_CHANGE, passwordState));
       context.navigateTo(controller);
     };

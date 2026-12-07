@@ -952,7 +952,9 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         consumer = account -> {
           ViewController<?> context = navigation.getCurrentStackItem();
           if (context != null) {
-            account.tdlib().awaitInitialization(() -> account.tdlib().ui().openTelegramUrl(new TdlibContext(MainActivity.this, tdlib), url, null, null));
+            account.tdlib().awaitInitialization(() -> account.tdlib().ui().openTelegramUrl(
+              new TdlibContext(MainActivity.this, account.tdlib()), url, null, null
+            ));
           }
         };
         text = Lang.getString(R.string.OpenLinkAs);

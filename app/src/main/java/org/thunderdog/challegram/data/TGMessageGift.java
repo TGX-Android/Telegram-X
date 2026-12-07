@@ -90,7 +90,10 @@ public class TGMessageGift extends TGMessageGiveawayBase {
       if (error != null) {
         UI.showError(error);
       } else {
-        ModernActionedLayout.showGiftCode(context().navigation().getCurrentStackItem(), premiumGiftCode.code, premiumGiftCode, info);
+        ModernActionedLayout.showGiftCode(
+          context().navigation().getCurrentStackItem(), tdlib,
+          premiumGiftCode.code, premiumGiftCode, info
+        );
       }
     }));
   }
