@@ -228,20 +228,31 @@ static std::string languageOf (JNIEnv *env, jstring jlanguage) {
   if (found != languagesByTitle.end()) {
     return found->second;
   }
-  // Names in use besides those of the grammars, the first three as the official apps take them
   if (language == "fif") {
     return "fift";
   }
   if (language == "tl-b") {
     return "tlb";
   }
-  if (language == "patch") {
-    return "diff";
-  }
-  if (language == "delphi") {
-    return "objectpascal";
-  }
   return language;
+}
+
+static std::string grammarOf (const std::string &language) {
+  static const std::map<std::string, std::string> grammars = {
+    {"delphi", "objectpascal"},
+    {"patch", "diff"},
+    {"pl/pgsql", "sql"},
+    {"postcss", "css"},
+    {"raml", "yaml"},
+    {"starlark", "python"},
+    {"swiftui", "swift"},
+    {"tcsh", "bash"},
+    {"terraform", "hcl"},
+    {"thymeleaf", "html"},
+    {"vbscript", "visual-basic"}
+  };
+  const auto found = grammars.find(language);
+  return found != grammars.end() ? found->second : language;
 }
 
 JNI_FUNC(jstring, getLanguageName, jstring jlanguage) {
@@ -249,13 +260,17 @@ JNI_FUNC(jstring, getLanguageName, jstring jlanguage) {
   if (language.empty()) {
     return nullptr;
   }
+  // TON's name of it, the grammar's title is "TypeLanguage-Binary"
+  if (language == "tlb") {
+    return jni::to_jstring(env, "TL-B");
+  }
   const std::string name = getHighlighter().languageName(language);
   return name == language ? nullptr : jni::to_jstring(env, name);
 }
 
 JNI_FUNC(jintArray, highlightCode, jstring jcode, jstring jlanguage) {
   const std::string code = jni::from_jstring(env, jcode);
-  const std::string language = languageOf(env, jlanguage);
+  const std::string language = grammarOf(languageOf(env, jlanguage));
   if (code.empty() || language.empty()) {
     return nullptr;
   }
