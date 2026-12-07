@@ -45,6 +45,7 @@ import org.thunderdog.challegram.util.DrawableProvider;
 import java.io.File;
 
 import me.vkryl.core.ColorUtils;
+import tgx.td.ChatId;
 import tgx.td.Td;
 import tgx.td.data.StickerOutline;
 
@@ -77,11 +78,22 @@ public class MediaPreviewSimple extends MediaPreview {
     // TODO handle animation?
   }
 
-  public MediaPreviewSimple (Tdlib tdlib, int size, int cornerRadius, TdApi.Venue venue, TdApi.Thumbnail thumbnail) {
-    this(tdlib, size, cornerRadius, venue.location, thumbnail);
+  public MediaPreviewSimple (Tdlib tdlib, int size, int cornerRadius, long chatId,
+                             TdApi.Venue venue, TdApi.Thumbnail thumbnail) {
+    this(tdlib, size, cornerRadius, chatId, venue.location, thumbnail);
   }
 
-  public MediaPreviewSimple (Tdlib tdlib, int size, int cornerRadius, TdApi.Location location, TdApi.Thumbnail thumbnail) {
+  public static boolean canLoadMapPreview (long chatId) {
+    if (ChatId.isSecret(chatId)) {
+      int mapProviderType = Settings.instance().getMapProviderType(false);
+      return mapProviderType != Settings.MAP_PROVIDER_NONE &&
+        mapProviderType != Settings.MAP_PROVIDER_UNSET;
+    }
+    return true;
+  }
+
+  public MediaPreviewSimple (Tdlib tdlib, int size, int cornerRadius, long chatId,
+                             TdApi.Location location, TdApi.Thumbnail thumbnail) {
     super(size, cornerRadius);
     this.tdlib = tdlib;
     this.iconType = IconType.NONE;
@@ -102,15 +114,20 @@ public class MediaPreviewSimple extends MediaPreview {
       }
     }
 
-    switch (Settings.instance().getMapProviderType(true)) {
+    boolean isSecretChat = ChatId.isSecret(chatId);
+    switch (Settings.instance().getMapProviderType(!isSecretChat)) {
       case Settings.MAP_PROVIDER_GOOGLE: {
-        this.targetImage = new ImageFileRemote(tdlib, U.getMapPreview(location.latitude, location.longitude, 16, false, size, size), new TdApi.FileTypeThumbnail());
+        this.targetImage = new ImageFileRemote(tdlib,
+          U.getMapPreview(location.latitude, location.longitude, 16, false, size, size),
+          isSecretChat ? new TdApi.FileTypeSecretThumbnail() : new TdApi.FileTypeThumbnail());
         break;
       }
       case Settings.MAP_PROVIDER_TELEGRAM:
       default: {
         int scale = Screen.density() >= 2.0f ? 2 : 1;
-        this.targetImage = new ImageFileRemote(tdlib, new TdApi.GetMapThumbnailFile(location, 16, size / scale, size / scale, scale, 0), "telegram_map_" + location.latitude + "," + location.longitude + "_" + size);
+        this.targetImage = new ImageFileRemote(tdlib,
+          new TdApi.GetMapThumbnailFile(location, 16, size / scale, size / scale, scale, chatId),
+          "telegram_map_" + location.latitude + "," + location.longitude + "_" + size);
         break;
       }
     }
