@@ -51,6 +51,7 @@ import org.thunderdog.challegram.mediaview.paint.PaintState;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibFilesManager;
+import org.thunderdog.challegram.telegram.TdlibUi;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.TGMimeType;
 import org.thunderdog.challegram.unsorted.Settings;
@@ -73,6 +74,7 @@ import me.vkryl.core.StringUtils;
 import me.vkryl.core.reference.ReferenceList;
 import tgx.player.VideoDecoders;
 import tgx.td.ChatId;
+import tgx.td.MessageId;
 import tgx.td.Td;
 import tgx.td.data.HlsVideo;
 
@@ -1559,9 +1561,17 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
 
   public TextEntity[] getCaptionEntities () {
     if (captionEntities == null) {
-      captionEntities = TextEntity.valueOf(tdlib, caption, null);
+      captionEntities = TextEntity.valueOf(tdlib, caption, openParameters());
     }
     return captionEntities;
+  }
+
+  private @Nullable TdlibUi.UrlOpenParameters openParameters () {
+    if (sourceChatId != 0 && sourceSponsoredMessage == null) {
+      return new TdlibUi.UrlOpenParameters()
+        .sourceMessage(new MessageId(sourceChatId, sourceMessageId));
+    }
+    return null;
   }
 
   // Secret stuff

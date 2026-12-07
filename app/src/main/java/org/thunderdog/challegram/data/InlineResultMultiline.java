@@ -30,6 +30,7 @@ import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibAccentColor;
+import org.thunderdog.challegram.telegram.TdlibUi;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
@@ -43,6 +44,7 @@ import java.net.URLDecoder;
 
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.StringUtils;
+import tgx.td.MessageId;
 import tgx.td.Td;
 import tgx.td.TdExt;
 
@@ -220,6 +222,15 @@ public class InlineResultMultiline extends InlineResult<TdApi.InlineQueryResult>
   private TextWrapper titleWrap, descWrap, urlWrap;
   private static final float TEXT_PADDING = 6f;
 
+  private @Nullable TdlibUi.UrlOpenParameters openParameters () {
+    TdApi.Message message = getMessage();
+    if (message != null) {
+      return new TdlibUi.UrlOpenParameters()
+        .sourceMessage(new MessageId(message.chatId, message.id));
+    }
+    return null;
+  }
+
   @Override
   protected void layoutInternal (int contentWidth) {
     if (titleWrap == null) {
@@ -232,7 +243,9 @@ public class InlineResultMultiline extends InlineResult<TdApi.InlineQueryResult>
       descWrap = new TextWrapper(description, TGMessage.simpleTextStyleProvider(), TextColorSets.Regular.NORMAL)
           .setMaxLines(4);
       if (descriptionEntities != null && descriptionEntities.length > 0) {
-        descWrap.setEntities(TextEntity.valueOf(tdlib, new TdApi.FormattedText(description, descriptionEntities), null), (wrapper, text, specificMedia) -> {
+        descWrap.setEntities(TextEntity.valueOf(
+          tdlib, new TdApi.FormattedText(description, descriptionEntities), openParameters()
+        ), (wrapper, text, specificMedia) -> {
           if (descWrap == wrapper) {
             currentViews.performWithViews(view -> {
               if (!text.invalidateMediaContent(((CustomResultView) view).getTextMediaReceiver(), specificMedia)) {
@@ -254,7 +267,10 @@ public class InlineResultMultiline extends InlineResult<TdApi.InlineQueryResult>
         displayUrl = url;
       }
       urlWrap = new TextWrapper(displayUrl, TGMessage.simpleTextStyleProvider(), TextColorSets.Regular.NORMAL)
-        .setEntities(TextEntity.valueOf(tdlib, displayUrl, new TdApi.TextEntity[] { new TdApi.TextEntity(0, displayUrl.length(), isEmail ? new TdApi.TextEntityTypeEmailAddress() : new TdApi.TextEntityTypeUrl() )}, null), null);
+        .setEntities(TextEntity.valueOf(tdlib, displayUrl, new TdApi.TextEntity[] {
+          new TdApi.TextEntity(0, displayUrl.length(),
+            isEmail ? new TdApi.TextEntityTypeEmailAddress() : new TdApi.TextEntityTypeUrl())
+        }, openParameters()), null);
       urlWrap.setMaxLines(2);
       if (linkPreview != null) {
         urlWrap.setClickCallback(this);
