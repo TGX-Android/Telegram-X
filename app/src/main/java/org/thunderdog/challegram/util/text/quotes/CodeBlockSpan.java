@@ -30,6 +30,7 @@ import android.text.TextUtils;
 import android.text.style.CharacterStyle;
 import android.text.style.LineHeightSpan;
 import android.text.style.ReplacementSpan;
+import android.text.style.SuggestionSpan;
 import android.text.style.UpdateAppearance;
 import android.text.style.UpdateLayout;
 
@@ -482,6 +483,22 @@ public class CodeBlockSpan implements NoCopySpan {
       // Colors of lines that left the block
       removeTokens(text, oldStart, start);
       removeTokens(text, end, oldEnd);
+      removeSpellCheckMarks(text, start, oldStart);
+      removeSpellCheckMarks(text, oldEnd, decorationEnd);
+    } else {
+      removeSpellCheckMarks(text, start, end);
+    }
+  }
+
+  private static void removeSpellCheckMarks (Spannable text, int start, int end) {
+    // Of text that became code, which gets no new ones
+    if (start >= end) {
+      return;
+    }
+    for (SuggestionSpan span : text.getSpans(start, end, SuggestionSpan.class)) {
+      if (CodeBlockEditable.isSpellCheckMark(span)) {
+        text.removeSpan(span);
+      }
     }
   }
 

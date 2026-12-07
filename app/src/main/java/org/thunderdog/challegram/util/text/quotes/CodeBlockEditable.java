@@ -23,6 +23,7 @@ import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.SuggestionSpan;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
@@ -73,8 +74,26 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
     return watcher != null ? watcher : what;
   }
 
+  static boolean isSpellCheckMark (Object span) {
+    return span instanceof SuggestionSpan && (((SuggestionSpan) span).getFlags() &
+      (SuggestionSpan.FLAG_MISSPELLED | SuggestionSpan.FLAG_GRAMMAR_ERROR)) != 0;
+  }
+
+  private boolean isInCodeBlock (int start, int end) {
+    for (CodeBlockSpan block : super.getSpans(start, end, CodeBlockSpan.class)) {
+      if (super.getSpanStart(block) < end && super.getSpanEnd(block) > start) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @Override
   public void setSpan (Object what, int start, int end, int flags) {
+    if (isSpellCheckMark(what) && isInCodeBlock(start, end)) {
+      // Code isn't spell checked: its names would be underlined
+      return;
+    }
     if (isWrappedClass(what.getClass())) {
       Watcher watcher = findWatcher(what);
       if (watcher == null) {
