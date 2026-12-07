@@ -5172,7 +5172,6 @@ public class Settings {
 
     if (existingProxyId != PROXY_ID_NONE) {
       proxyId = existingProxyId;
-      // A proxy edited into a web proxy or back moves to the key of its type
       if (configPrefix.equals(KEY_PROXY_PREFIX_CONFIG)) {
         editor.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
       } else {
@@ -5279,7 +5278,6 @@ public class Settings {
   }
 
   public void addWebProxyProfile (String name) {
-    // Before a carrier loads it, so that the next start deletes it, also after a crash
     String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
     if (names == null) {
       names = new String[] {name};
@@ -5290,8 +5288,11 @@ public class Settings {
     pmc.putStringArray(KEY_WEB_PROXY_PROFILES, names);
   }
 
+  public @Nullable String[] getWebProxyProfiles () {
+    return pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+  }
+
   public @Nullable String[] takeWebProxyProfiles () {
-    // Profiles of the processes before this one, once at its start
     String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
     if (names != null) {
       pmc.remove(KEY_WEB_PROXY_PROFILES);
@@ -5423,7 +5424,6 @@ public class Settings {
           stringRes = R.string.ProxyHttp;
           break;
         case TdApi.ProxyTypeWeb.CONSTRUCTOR: {
-          // The port is always 443, and the path is a part of the address
           TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
           if (StringUtils.isEmpty(description)) {
             name = StringUtils.isEmpty(web.path) ? proxy.server : proxy.server + "/" + web.path;

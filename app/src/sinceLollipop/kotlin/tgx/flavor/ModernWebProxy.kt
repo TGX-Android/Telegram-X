@@ -13,27 +13,28 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import tgx.webproxy.CarrierBridge
 import tgx.webproxy.WebViewCapabilities
+import javax.net.ssl.HttpsURLConnection
 
 fun webViewCapabilities(context: Context): WebViewCapabilities {
   val webView = WebViewCompat.getCurrentWebViewPackage(context)
+  fun has(feature: String): Boolean {
+    // Without WebView androidx.webkit fails to load it, also by errors of its class loading
+    return webView != null && try {
+      WebViewFeature.isFeatureSupported(feature)
+    } catch (e: RuntimeException) {
+      false
+    }
+  }
   return WebViewCapabilities(
     packageName = webView?.packageName,
     // By its own information, which needs no visibility of the package
     name = webView?.applicationInfo?.loadLabel(context.packageManager)?.toString(),
     version = webView?.versionName,
-    isRendererApart = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROCESS) &&
-      WebViewCompat.isMultiProcessEnabled(),
-    hasProfiles = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE),
-    hasDocumentStartScript =
-      WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT),
-    hasWebMessageListener =
-      WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
-    hasArrayBuffer = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER),
-    // By its name: androidx.webkit of lollipop, 1.14.0, doesn't know the feature yet and says no
-    hasStartUpOffMainThread = WebViewFeature.isStartupFeatureSupported(
-      context,
-      "STARTUP_FEATURE_SET_UI_THREAD_STARTUP_MODE"
-    )
+    isRendererApart = has(WebViewFeature.MULTI_PROCESS) && WebViewCompat.isMultiProcessEnabled(),
+    hasProfiles = has(WebViewFeature.MULTI_PROFILE),
+    hasDocumentStartScript = has(WebViewFeature.DOCUMENT_START_SCRIPT),
+    hasWebMessageListener = has(WebViewFeature.WEB_MESSAGE_LISTENER),
+    hasArrayBuffer = has(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
   )
 }
 
@@ -51,7 +52,6 @@ fun setWebProxyProfile(webView: WebView, name: String): Boolean {
 }
 
 fun webProxyProfileNames(prefix: String): List<String> {
-  // Profiles of carriers that exist now, also those of a process that ended before deleting them
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
     return emptyList()
   }
@@ -75,8 +75,6 @@ fun deleteWebProxyProfile(name: String) {
 }
 
 fun clearWebProxyProfile(name: String, done: () -> Unit) {
-  // A profile loaded in the process, before a carrier takes it again: the storages of every
-  // origin, with service workers and caches of scripts, then the cookies
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
     done()
     return
@@ -90,11 +88,9 @@ fun installWebProxyBridge(
   webView: WebView,
   origin: String,
   name: String,
-  script: String,
+  script: (encoding: String) -> String,
   listener: CarrierBridge.Listener
 ): CarrierBridge? {
-  // An origin-scoped listener and the script of hardening at the start of every document, null
-  // when WebView has neither
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
     !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
   ) {
@@ -104,7 +100,7 @@ fun installWebProxyBridge(
   val rules = setOf(origin)
   val handler: ScriptHandler = WebViewCompat.addDocumentStartJavaScript(
     webView,
-    script.replace("__ENCODING__", if (isBinary) "binary" else "base64"),
+    script(if (isBinary) "binary" else "base64"),
     rules
   )
   WebViewCompat.addWebMessageListener(webView, name, rules) { _, message, _, isMainFrame, reply ->
@@ -130,3 +126,8 @@ fun installWebProxyBridge(
     }
   }
 }
+
+fun prepareWebProxyDocument(@Suppress("UNUSED_PARAMETER") connection: HttpsURLConnection) = Unit
+
+fun hasWebView(context: Context): Boolean =
+  WebViewCompat.getCurrentWebViewPackage(context) != null

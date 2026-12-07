@@ -425,6 +425,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           return "updateWebProxyCarrierData " + update.carrierId + ", " +
             update.data.length + " bytes";
         }
+        default: {
+          Td.assertUpdate_fdfa812a();
+          break;
+        }
       }
       return object.toString();
     }

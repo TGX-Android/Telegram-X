@@ -29,7 +29,6 @@ import org.thunderdog.challegram.util.text.CodeHighlighter
 import tgx.bridge.*
 import tgx.extension.TelegramXExtension
 import tgx.flavor.TgxApplication
-import tgx.webproxy.WebProxyCarriers
 
 class BaseApplication : TgxApplication(), Configuration.Provider {
   companion object {
@@ -62,7 +61,6 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
     )
 
     AppContext.init(applicationContext)
-    WebProxyCarriers.deleteLeftProfilesAfterStart()
 
     if (!BuildConfig.EXPERIMENTAL) {
       val deviceTokenRetriever = DeviceTokenRetrieverInstance.get()

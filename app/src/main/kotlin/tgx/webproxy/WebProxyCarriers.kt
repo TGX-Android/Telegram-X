@@ -2,7 +2,6 @@ package tgx.webproxy
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
 import android.telephony.TelephonyManager
@@ -13,16 +12,15 @@ import org.thunderdog.challegram.telegram.Tdlib
 import org.thunderdog.challegram.tool.UI
 import org.thunderdog.challegram.unsorted.AppContext
 import org.thunderdog.challegram.unsorted.Settings
+import tgx.flavor.startUpWebView
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
-/**
- * The one owner of all carriers of web proxies of the process, of every account: TDLib makes a
- * WebProxyManager for each Td, so each account opens carriers of its own. Updates come on the
- * thread of each client of TDLib, carriers live on the main thread.
- */
+/** Carriers of every account: updates come on threads of TDLib, carriers live on the main thread */
 object WebProxyCarriers {
   private class Key(val accountId: Int, val carrierId: Int) {
     override fun equals(other: Any?): Boolean =
@@ -31,23 +29,32 @@ object WebProxyCarriers {
     override fun hashCode(): Int = accountId * 31 + carrierId
   }
 
-  /** Data of TDLib on its way to the main thread, drained by one runnable while it isn't empty */
+  /**
+   * One carrier of one instance of TDLib, which gives ids anew: data of TDLib on its way to the
+   * main thread, drained by one runnable while it isn't empty, and messages of the page that TDLib
+   * hasn't taken yet
+   */
   private class Inbox {
     val data = ConcurrentLinkedQueue<ByteArray>()
     val isScheduled = AtomicBoolean()
+    val toTdlib = AtomicInteger()
+    val toTdlibBytes = AtomicLong()
     @Volatile var isClosed = false
   }
 
-  /** A profile of one account, made in one network, see [takeProfile] */
   private class Profile(val name: String, val accountId: Int) {
     var isUsed = false
     var lastUsedAt = 0L
   }
 
-  /** Names of profiles of carriers start with it */
   const val PROFILE_PREFIX = "carrier-"
   private const val DEFAULT_PROFILE = "Default"
   private const val LEFT_PROFILES_DELAY_MS = 10_000L
+  private val BRIDGE_NAME = Regex("[A-Za-z_\$][A-Za-z0-9_\$]*")
+
+  // Far above a normal flow, as answers of TDLib may wait behind a sync of every account
+  private const val MAX_TO_TDLIB_MESSAGES = 32_768
+  private const val MAX_TO_TDLIB_BYTES = 32L * 1024 * 1024
 
   /** Test hook: the key of the network of the moment, instead of the network itself */
   @JvmStatic
@@ -60,6 +67,7 @@ object WebProxyCarriers {
   private val profiles = HashMap<Pair<Int, String>, Profile>()
   private var profileCount = 0
   private var hasDeletedLeftProfiles = false
+  private var isLeftProfilesDeletionScheduled = false
 
   private val ignored = Client.ResultHandler { }
 
@@ -72,8 +80,20 @@ object WebProxyCarriers {
   @JvmStatic
   fun open(tdlib: Tdlib, carrier: TdApi.WebProxyCarrier) {
     val key = Key(tdlib.id(), carrier.id)
-    inboxes[key] = Inbox()
-    UI.post { openOnMain(tdlib, key, carrier) }
+    val inbox = Inbox()
+    inboxes[key] = inbox
+    UI.post {
+      // WebView missing, disabled or being updated
+      try {
+        if (!tgx.flavor.hasWebView(AppContext.get())) {
+          report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorTerminated())
+          return@post
+        }
+        startUpWebView(AppContext.get()) { openOnMain(tdlib, key, inbox, carrier) }
+      } catch (e: RuntimeException) {
+        report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorTerminated())
+      }
+    }
   }
 
   @JvmStatic
@@ -89,7 +109,6 @@ object WebProxyCarriers {
   @JvmStatic
   fun close(tdlib: Tdlib, carrierId: Int) {
     val key = Key(tdlib.id(), carrierId)
-    // Messages of the carrier after the update are ignored: nothing more is delivered either
     inboxes.remove(key)?.isClosed = true
     UI.post {
       carriers.remove(key)?.close()
@@ -99,52 +118,58 @@ object WebProxyCarriers {
     }
   }
 
-  private fun openOnMain(tdlib: Tdlib, key: Key, carrier: TdApi.WebProxyCarrier) {
-    val inbox = inboxes[key]
-    if (inbox == null || inbox.isClosed) {
+  private fun openOnMain(tdlib: Tdlib, key: Key, inbox: Inbox, carrier: TdApi.WebProxyCarrier) {
+    if (inboxes[key] !== inbox || inbox.isClosed) {
       return
     }
     val address = CarrierAddress.of(carrier.url, carrier.origin, carrier.pathPrefix)
-    if (address == null) {
-      report(tdlib, key, TdApi.WebProxyCarrierErrorUnsupported())
+    if (address == null || !BRIDGE_NAME.matches(carrier.bridgeObjectName)) {
+      report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorUnsupported())
       return
     }
     if (carrier.isTemporary) {
       // Temporary carriers only test a proxy: one web view for them at a time
       if (temporary != null) {
-        report(tdlib, key, TdApi.WebProxyCarrierErrorRefused())
+        report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorRefused())
         return
       }
       temporary = key
     }
     val startTime = SystemClock.uptimeMillis()
-    takeProfile(key.accountId) { profile, isReused ->
-      if (inboxes[key] !== inbox || inbox.isClosed) {
-        // Closed while its profile was cleared
-        return@takeProfile
-      }
-      val opened = WebProxyCarrier(AppContext.get(), address, carrier.bridgeObjectName,
-        object : WebProxyCarrier.Host {
-          override fun onText(text: String) {
-            send(tdlib, key, TdApi.WebProxyCarrierMessageText(text))
-          }
+    try {
+      takeProfile(key.accountId) { profile, isReused ->
+        if (inboxes[key] !== inbox || inbox.isClosed) {
+          return@takeProfile
+        }
+        val opened = try {
+          WebProxyCarrier(AppContext.get(), address, carrier.bridgeObjectName,
+            object : WebProxyCarrier.Host {
+              override fun onText(text: String) {
+                send(tdlib, key, inbox, TdApi.WebProxyCarrierMessageText(text), text.length)
+              }
 
-          override fun onBinary(data: ByteArray) {
-            send(tdlib, key, TdApi.WebProxyCarrierMessageBinary(data))
-          }
+              override fun onBinary(data: ByteArray) {
+                send(tdlib, key, inbox, TdApi.WebProxyCarrierMessageBinary(data), data.size)
+              }
 
-          override fun onFailed(error: TdApi.WebProxyCarrierError) {
-            report(tdlib, key, error)
-          }
-        }, profile, isReused, startTime)
-      // A carrier that failed while it was made, e.g. on a phone that can't, is already reported;
-      // one that TDLib closed meanwhile goes at once
-      if (inboxes[key] === inbox) {
-        carriers[key] = opened
-        drain(key, inbox)
-      } else {
-        opened.close()
+              override fun onFailed(error: TdApi.WebProxyCarrierError) {
+                report(tdlib, key, inbox, error)
+              }
+            }, profile, isReused, startTime)
+        } catch (e: RuntimeException) {
+          report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorTerminated())
+          return@takeProfile
+        }
+        // A carrier that failed while it was made is already reported
+        if (inboxes[key] === inbox) {
+          carriers[key] = opened
+          drain(key, inbox)
+        } else {
+          opened.close()
+        }
       }
+    } catch (e: RuntimeException) {
+      report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorTerminated())
     }
   }
 
@@ -170,16 +195,12 @@ object WebProxyCarriers {
 
   @JvmStatic
   fun takeProfile(accountId: Int, use: (String, Boolean) -> Unit) {
-    // On the main thread, the profile of the account in the network of the moment, with whether
-    // a carrier used it before, then cleared first. Its connections and TLS sessions, which a
-    // clearing keeps, tell nothing new in the same network, where the address is the same; a new
-    // network gets a fresh profile, so that nothing of the browser links two networks. A profile
-    // stays loaded until the process ends, about 1.2 MB each: beyond the limit of the process an
-    // account takes its own profile used longest ago in another network, and always may have one
+    // A new network gets a fresh profile, so that nothing of the browser links two networks
     deleteLeftProfiles(false)
     val key = accountId to networkKey()
+    fun isOpen(profile: Profile) = carriers.values.any { it.profile == profile.name }
     val profile = profiles[key]
-      ?: profiles.values.filter { it.accountId == accountId }
+      ?: profiles.values.filter { it.accountId == accountId && !isOpen(it) }
         .takeIf { profiles.size >= Config.WEB_PROXY_MAX_PROFILES }
         ?.minByOrNull { it.lastUsedAt }
         ?.also { moved -> profiles.values.remove(moved) }
@@ -188,6 +209,9 @@ object WebProxyCarriers {
     profile.lastUsedAt = SystemClock.uptimeMillis()
     if (!profile.isUsed) {
       profile.isUsed = true
+      use(profile.name, false)
+    } else if (isOpen(profile)) {
+      // Shared with a carrier still open, e.g. a ping beside the connection, not cleared under it
       use(profile.name, false)
     } else {
       tgx.flavor.clearWebProxyProfile(profile.name) { use(profile.name, true) }
@@ -214,8 +238,9 @@ object WebProxyCarriers {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       val network = connectivity.activeNetwork ?: return "none"
       val capabilities = connectivity.getNetworkCapabilities(network)
-      if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true &&
-        !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+      fun has(transport: Int) = capabilities?.hasTransport(transport) == true
+      if (has(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+        !has(android.net.NetworkCapabilities.TRANSPORT_VPN)
       ) {
         return "cellular " + operator()
       }
@@ -224,9 +249,9 @@ object WebProxyCarriers {
         .mapNotNull { it.gateway?.hostAddress }.sorted()
       val servers = properties?.dnsServers.orEmpty().mapNotNull { it.hostAddress }.sorted()
       val transport = when {
-        capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "vpn"
-        capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
-        capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
+        has(android.net.NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+        has(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        has(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
         else -> "other"
       }
       return "$transport $gateways $servers"
@@ -243,24 +268,29 @@ object WebProxyCarriers {
 
   @JvmStatic
   fun deleteLeftProfilesAfterStart() {
-    // Not on the way of the first frames of the app, as it loads WebView: a carrier that comes
-    // first deletes them itself
-    UI.post({ deleteLeftProfiles(true) }, LEFT_PROFILES_DELAY_MS)
+    // Not on the way of the first frames, as it loads WebView
+    if (isLeftProfilesDeletionScheduled) {
+      return
+    }
+    isLeftProfilesDeletionScheduled = true
+    UI.post({
+      try {
+        deleteLeftProfiles(true)
+      } catch (e: RuntimeException) {
+        // WebView missing, disabled or being updated: the next start deletes them
+      }
+    }, LEFT_PROFILES_DELAY_MS)
   }
 
   private fun deleteLeftProfiles(isStart: Boolean) {
-    // Once in a process, before its first carrier, while it hasn't loaded any: the profiles of
-    // carriers of the processes before, by their list and all that WebView has, e.g. of a process
-    // that ended before listing one; at the start only when the list has some, as it loads WebView,
-    // and only in a process that has shown UI, not e.g. in one of pushes
-    if (hasDeletedLeftProfiles || (isStart && UI.getUiState() == UI.State.UNKNOWN)) {
+    // Once in a process, before its first carrier: the profiles of carriers of processes before
+    if (hasDeletedLeftProfiles) {
       return
     }
-    val listed = Settings.instance().takeWebProxyProfiles()
-    if (isStart && listed == null) {
+    val listed = Settings.instance().webProxyProfiles
+    if ((isStart && listed == null) || !tgx.flavor.hasWebView(AppContext.get())) {
       return
     }
-    hasDeletedLeftProfiles = true
     for (name in listed.orEmpty().toSet() + tgx.flavor.webProxyProfileNames(PROFILE_PREFIX)) {
       tgx.flavor.deleteWebProxyProfile(name)
     }
@@ -278,6 +308,9 @@ object WebProxyCarriers {
           .forEach { it.deleteRecursively() }
       }
     }
+    // Only once all went, so that a failure leaves them to the next try
+    Settings.instance().takeWebProxyProfiles()
+    hasDeletedLeftProfiles = true
   }
 
   private fun drain(key: Key, inbox: Inbox) {
@@ -289,19 +322,39 @@ object WebProxyCarriers {
     }
   }
 
-  private fun send(tdlib: Tdlib, key: Key, message: TdApi.WebProxyCarrierMessage) {
-    if (inboxes[key]?.isClosed == false) {
-      tdlib.sendOptional(TdApi.ProcessWebProxyCarrierMessage(key.carrierId, message), ignored)
+  private fun send(
+    tdlib: Tdlib,
+    key: Key,
+    inbox: Inbox,
+    message: TdApi.WebProxyCarrierMessage,
+    size: Int
+  ) {
+    if (inbox.isClosed) {
+      return
+    }
+    if (inbox.toTdlib.incrementAndGet() > MAX_TO_TDLIB_MESSAGES ||
+      inbox.toTdlibBytes.addAndGet(size.toLong()) > MAX_TO_TDLIB_BYTES
+    ) {
+      val carrier = carriers[key]
+      report(tdlib, key, inbox, TdApi.WebProxyCarrierErrorTerminated())
+      carrier?.close()
+      return
+    }
+    tdlib.sendOptional(TdApi.ProcessWebProxyCarrierMessage(key.carrierId, message)) {
+      inbox.toTdlib.decrementAndGet()
+      inbox.toTdlibBytes.addAndGet(-size.toLong())
     }
   }
 
-  private fun report(tdlib: Tdlib, key: Key, error: TdApi.WebProxyCarrierError) {
+  private fun report(tdlib: Tdlib, key: Key, inbox: Inbox, error: TdApi.WebProxyCarrierError) {
+    if (!inboxes.remove(key, inbox)) {
+      return
+    }
+    inbox.isClosed = true
     carriers.remove(key)
     if (temporary == key) {
       temporary = null
     }
-    if (inboxes.remove(key)?.isClosed == false) {
-      tdlib.sendOptional(TdApi.ReportWebProxyCarrierError(key.carrierId, error), ignored)
-    }
+    tdlib.sendOptional(TdApi.ReportWebProxyCarrierError(key.carrierId, error), ignored)
   }
 }

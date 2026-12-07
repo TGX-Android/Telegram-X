@@ -1,21 +1,10 @@
-// Runs before the scripts of the page in every document of the carrier of a web proxy, also in
-// frames of about:blank and srcdoc, which take its origin; on old WebView only at the start of the
-// document of the bridge, which the app fetches itself. "__BRIDGE__", "__INJECTED__",
-// "__ENCODING__", "__TOKEN__", "__RECEIVER__" and __POLICY__ are put in by WebProxyCarrier,
-// "__ENCODING__" on new WebView by the flavor that makes the bridge: the name of the bridge object
-// for the page, the name under which WebView injects the object of the app, the same on new
-// WebView, "binary" when messages may be ArrayBuffers or "base64" when they cross as strings, on
-// old WebView the token that signs each message of this document and the name of the function
-// that takes the replies of the app, and the CSP. The CSP is the boundary; the shims take away
-// what the CSP doesn't cover or what a bug of the engine could leave open, and can't be replaced
-// by the page.
 (function () {
   'use strict';
-  var name = '__BRIDGE__';
-  var injectedName = '__INJECTED__';
-  var encoding = '__ENCODING__';
-  var token = '__TOKEN__';
-  var receiver = '__RECEIVER__';
+  var name = __BRIDGE__;
+  var injectedName = __INJECTED__;
+  var encoding = __ENCODING__;
+  var token = __TOKEN__;
+  var receiver = __RECEIVER__;
   var policy = __POLICY__;
   var w = window;
   var isTop = false;
@@ -32,7 +21,6 @@
   } catch (e) {
   }
 
-  // A CSP from the start of the document, independent of the headers of the response
   var document = w.document;
   function meta(httpEquiv, content) {
     var element = document.createElement('meta');
@@ -49,7 +37,6 @@
   meta('Content-Security-Policy', policy);
   meta('x-dns-prefetch-control', 'off');
 
-  // Shims that the page can't replace: storage, workers, channels, audio, devices, windows
   function unavailable() {
     throw new w.TypeError('Unavailable in a carrier of a web proxy');
   }
@@ -99,9 +86,7 @@
     return;
   }
 
-  // The bridge of the top document: frozen, with postMessage of strings and binary data only; on
-  // old WebView each message is signed by the token, which frames, also of other origins, can't
-  // read, so the app takes only messages of this document
+  // On old WebView the token, which frames can't read, signs the messages of this document
   var postRaw = injected.postMessage.bind(injected);
   var post = token ? function (value) {
     postRaw(token + value);
@@ -129,18 +114,22 @@
     return bytes.buffer;
   }
   function postMessage(value) {
-    var buffer = null;
-    if (value instanceof ArrayBuffer) {
-      buffer = value;
-    } else if (isView(value)) {
-      buffer = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
-    } else if (typeof value !== 'string') {
-      throw new w.TypeError('Only strings, ArrayBuffers and typed arrays');
+    // WebView before Chrome 32 has neither ArrayBuffer.isView nor ArrayBuffer.prototype.slice
+    var bytes = null;
+    if (typeof value !== 'string') {
+      if (value instanceof ArrayBuffer) {
+        bytes = new Uint8Array(value);
+      } else if (isView ? isView(value) : value instanceof Uint8Array) {
+        bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+      } else {
+        throw new w.TypeError('Only strings, ArrayBuffers and typed arrays');
+      }
     }
     if (encoding === 'binary') {
-      post(buffer || value);
-    } else if (buffer) {
-      post('b' + toBase64(new Uint8Array(buffer)));
+      var end = bytes ? bytes.byteOffset + bytes.byteLength : 0;
+      post(bytes && !(value instanceof ArrayBuffer) ? value.buffer.slice(bytes.byteOffset, end) : value);
+    } else if (bytes) {
+      post('b' + toBase64(bytes));
     } else {
       post('t' + value);
     }
