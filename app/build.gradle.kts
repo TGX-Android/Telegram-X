@@ -1109,6 +1109,14 @@ dependencies {
     libs.androidx.browser.lollipop,
     libs.androidx.browser.latest
   )
+  // Carriers of web proxies: https://developer.android.com/jetpack/androidx/releases/webkit
+  // Android 4.x has none of its features, so legacy carries its own way without it
+  flavorImplementation(
+    null,
+    libs.androidx.webkit.lollipop,
+    libs.androidx.webkit.marshmallow,
+    libs.androidx.webkit.latest
+  )
   flavorImplementation(
     libs.androidx.work.runtime.legacy,
     libs.androidx.work.runtime.lollipop,
