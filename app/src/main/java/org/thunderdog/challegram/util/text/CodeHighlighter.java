@@ -15,6 +15,7 @@
 package org.thunderdog.challegram.util.text;
 
 import android.content.ComponentCallbacks2;
+import android.os.SystemClock;
 import android.util.LruCache;
 
 import androidx.annotation.Nullable;
@@ -75,6 +76,10 @@ public final class CodeHighlighter {
     ColorId.syntaxAnnotation
   };
 
+  public static int getColorId (int style) {
+    return COLOR_IDS[style & STYLE_COLOR_MASK];
+  }
+
   private static final int[] NO_TOKENS = new int[0];
 
   // About 2 MB, so that a block gets its colors at once at its next layout
@@ -100,7 +105,7 @@ public final class CodeHighlighter {
   }
 
   @Nullable
-  static int[] getTokens (String code, String language) {
+  public static int[] getTokens (String code, String language) {
     // Start, end and style of each token, empty when the code has none, null when not found yet
     return results.get(keyOf(code, language));
   }
@@ -134,6 +139,37 @@ public final class CodeHighlighter {
         }
       });
     }, 0);
+  }
+
+  public interface InputCallback {
+    void onTokensFound (int[] tokens, long elapsedMs);
+  }
+
+  public static Runnable findInputTokens (String code, String language, InputCallback callback) {
+    // Unlike findTokens, keeps nothing: the input field changes its code on each key
+    final Runnable task = () -> {
+      final long startTime = SystemClock.uptimeMillis();
+      final String foundLanguage =
+        language.isEmpty() ? CodeLanguageDetector.detect(code) : language;
+      final int[] ranges = foundLanguage != null ? N.highlightCode(code, foundLanguage) : null;
+      final int[] tokens = ranges != null ? ranges : NO_TOKENS;
+      final long elapsedMs = SystemClock.uptimeMillis() - startTime;
+      UI.post(() -> callback.onTokensFound(tokens, elapsedMs));
+    };
+    thread.post(task, 0);
+    return task;
+  }
+
+  public static void cancel (Runnable task) {
+    thread.cancel(task);
+  }
+
+  public static void putTokens (String code, String language, int[] tokens) {
+    results.put(keyOf(code, language), tokens);
+  }
+
+  public static void removeTokens (String code, String language) {
+    results.remove(keyOf(code, language));
   }
 
   public static void runAfterPending (Runnable runnable) {

@@ -40,6 +40,7 @@ import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -49,6 +50,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.LinearLayout;
 
 import androidx.annotation.DrawableRes;
@@ -119,6 +121,9 @@ import org.thunderdog.challegram.util.text.RippleDrawable;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSets;
 import org.thunderdog.challegram.util.text.TextEntityMessage;
+import org.thunderdog.challegram.util.text.quotes.CodeBlockEditable;
+import org.thunderdog.challegram.util.text.quotes.CodeBlockSpan;
+import org.thunderdog.challegram.util.text.quotes.QuoteBackground;
 import org.thunderdog.challegram.util.text.quotes.QuoteSpan;
 import org.thunderdog.challegram.widget.InputWrapperWrapper;
 import org.thunderdog.challegram.widget.NoClipEditText;
@@ -222,17 +227,29 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     Views.clearCursorDrawable(this);
     setMaxCodePointCount(0);
+    setEditableFactory(CodeBlockEditable.FACTORY);
     addTextChangedListener(new TextWatcher() {
       @Override
       public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
 
       @Override
       public void onTextChanged (CharSequence s, int start, int before, int count) {
+        if (!isUpdatingCodeBlocks) {
+          if (before == 0 && count == 1 && s.charAt(start) == '\n') {
+            newLineAt = start;
+          }
+          editStart = editStart == -1 ? start : Math.min(editStart, start);
+          editEnd = Math.max(editEnd, start + count);
+        }
         processTextChange(s, !isSettingText || settingByUserAction);
       }
 
       @Override
-      public void afterTextChanged (Editable s) { }
+      public void afterTextChanged (Editable s) {
+        if (!isSettingText) {
+          updateCodeBlocks(false, true);
+        }
+      }
     });
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -526,17 +543,26 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         EditableHelper.removeSpan(editable, existingSpan);
 
         final boolean isQuoteSpan = QuoteSpan.isQuoteSpan(existingSpan);
-        boolean keepSpanBeforeStart = !isQuoteSpan && start > existingSpanStart;
-        boolean keepSpanAfterEnd = !isQuoteSpan && existingSpanEnd > end;
+        int keptBeforeEnd = start;
+        int keptAfterStart = end;
+        if (CodeBlockSpan.isBlockSpan(existingSpan)) {
+          // A block of code keeps whole lines, without the line breaks between them and the rest
+          keptBeforeEnd = TextUtils.lastIndexOf(editable, '\n', start - 1);
+          final int lineEnd = TextUtils.indexOf(editable, '\n', Math.max(end - 1, start));
+          keptAfterStart = lineEnd != -1 ? lineEnd + 1 : editable.length();
+        }
+        boolean keepSpanBeforeStart = !isQuoteSpan && keptBeforeEnd > existingSpanStart;
+        boolean keepSpanAfterEnd = !isQuoteSpan && existingSpanEnd > keptAfterStart;
 
+        final int flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
         if (keepSpanBeforeStart && keepSpanAfterEnd) {
-          editable.setSpan(TD.cloneSpan(existingSpan), existingSpanStart, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-          editable.setSpan(TD.cloneSpan(existingSpan), end, existingSpanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+          editable.setSpan(TD.cloneSpan(existingSpan), existingSpanStart, keptBeforeEnd, flags);
+          editable.setSpan(TD.cloneSpan(existingSpan), keptAfterStart, existingSpanEnd, flags);
         } else if (keepSpanBeforeStart) {
-          editable.setSpan(existingSpan, existingSpanStart, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+          editable.setSpan(existingSpan, existingSpanStart, keptBeforeEnd, flags);
           reused = true;
         } else if (keepSpanAfterEnd) {
-          editable.setSpan(existingSpan, end, existingSpanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+          editable.setSpan(existingSpan, keptAfterStart, existingSpanEnd, flags);
           reused = true;
         }
 
@@ -549,6 +575,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     }
     setSelection(start, end);
     if (updated) {
+      updateCodeBlocks(true);
       if (updateQuotes) {
         invalidateQuotes(true);
       } else if (!quoteBlocks.isEmpty()) {
@@ -569,6 +596,17 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   private boolean setSpanImpl (int start, int end, TdApi.TextEntityType newType) {
     if (end - start <= 0 || !TD.canConvertToSpan(newType)) {
       return false;
+    }
+    if (!Td.isPre(newType) && !Td.isPreCode(newType)) {
+      // A block of code contains no other entities and is in none
+      final CodeBlockSpan block =
+        CodeBlockSpan.findIntersecting(getText(), codeBlocks, start, end);
+      if (block != null) {
+        final int blockStart = getText().getSpanStart(block.entitySpan);
+        final int blockEnd = getText().getSpanEnd(block.entitySpan);
+        final boolean changed = setSpanImpl(start, blockStart, newType);
+        return setSpanImpl(blockEnd, end, newType) || changed;
+      }
     }
     final boolean isQuoteSpan = TextEntityMessage.isQuote(newType);
     Object newSpan = TD.toSpan(newType);
@@ -757,6 +795,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     }
 
     if (spansChanged) {
+      updateCodeBlocks(true);
       // A new quote updates them itself
       if (!TextEntityMessage.isQuote(newType) && !quoteBlocks.isEmpty()) {
         rebuildQuoteBlocks();
@@ -1342,8 +1381,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         spanChangeListener.onSpansChanged(this);
       }
     }
+    // After the spans are back, which EmojiFilter cuts
+    updateCodeBlocks(true);
     if (moveCursor) {
-      setSelection(text != null ? text.length() : 0);
+      setSelection(getLength());
     }
     this.isSettingText = false;
   }
@@ -1474,7 +1515,39 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       checkQuoteTutorial();
     }
 
+    final Layout layout = getLayout();
+    final Editable editable = getText();
+    int codeSaveCount = -1;
+    if (!codeBlocks.isEmpty() && layout != null && editable != null) {
+      final int left = Math.max(
+        getPaddingLeft() - Screen.dp(QuoteBackground.QUOTE_LEFT_PADDING),
+        0
+      );
+      final int right = Math.min(
+        getWidth() - getPaddingRight() + Screen.dp(QuoteBackground.CODE_RIGHT_PADDING),
+        getWidth()
+      );
+      final int visibleTop = getScrollY() + getPaddingTop();
+      final int visibleBottom = getScrollY() + getHeight() - getPaddingBottom();
+      setCodeBlocksVisibleRange(layout, true);
+      final int saveCount = Views.save(c);
+      c.clipRect(0, visibleTop, getWidth(), visibleBottom);
+      for (int i = 0; i < codeBlocks.size(); i++) {
+        final CodeBlockSpan block = codeBlocks.get(i);
+        block.updateGeometry(layout, editable);
+        block.draw(c, left, getPaddingLeft(), getPaddingTop(), right, visibleTop, visibleBottom);
+      }
+      Views.restore(c, saveCount);
+      codeSaveCount = Views.save(c);
+      for (int i = 0; i < codeBlocks.size(); i++) {
+        codeBlocks.get(i).clipOutHeader(c, layout, left, getPaddingTop(), right);
+      }
+    }
+
     super.onDraw(c);
+    if (codeSaveCount != -1) {
+      Views.restore(c, codeSaveCount);
+    }
     drawEmojiOverlay(c);
     if (this.displaySuffix.length() > 0 && this.prefix.length() > 0 && getLineCount() == 1) {
       String text = getText().toString();
@@ -1581,7 +1654,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   protected InputConnection createInputConnection (EditorInfo editorInfo) {
     InputConnection ic = super.createInputConnection(editorInfo);
     if (isCaptionEditing()) {
-      return ic;
+      return wrapCodeBlocks(ic);
     }
     String[] mimeTypes = new String[] {
       "image/webp",
@@ -1711,7 +1784,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
         return true;  // return true if succeeded
       };
-    return InputWrapperWrapper.createWrapper(ic, editorInfo, callback);
+    return wrapCodeBlocks(InputWrapperWrapper.createWrapper(ic, editorInfo, callback));
   }
 
   // Send by enter
@@ -1944,6 +2017,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   public void setForcedTheme (@Nullable ThemeDelegate theme) {
     this.forcedTheme = theme;
+    for (CodeBlockSpan block : codeBlocks) {
+      block.setColorTheme(theme);
+    }
     invalidateQuotes(true);
     invalidate();
   }
@@ -1995,6 +2071,120 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       return true;
     }
     return false;
+  }
+
+  private final ArrayList<CodeBlockSpan> codeBlocks = new ArrayList<>();
+  private boolean isUpdatingCodeBlocks;
+  private int newLineAt = -1;
+  private int editStart = -1, editEnd = -1;
+  private final Runnable updateNewCodeBlocks = () -> updateCodeBlocks(true);
+
+  private void updateCodeBlocks (boolean allowNew) {
+    updateCodeBlocks(allowNew, false);
+  }
+
+  private void updateCodeBlocks (boolean allowNew, boolean isEdit) {
+    final Editable text = getText();
+    if (isUpdatingCodeBlocks || text == null) {
+      return;
+    }
+    // An edit highlights only the blocks it touches; without blocks, only its insert may make one
+    final int changedStart = isEdit ? Math.max(editStart, 0) : 0;
+    final int changedEnd = isEdit ? Math.min(editEnd, text.length()) : text.length();
+    editStart = editEnd = -1;
+    if (isEdit && codeBlocks.isEmpty() &&
+      !CodeBlockSpan.hasBlockSpan(text, changedStart, changedEnd)) {
+      newLineAt = -1;
+      return;
+    }
+    isUpdatingCodeBlocks = true;
+    try {
+      final int newLineAt = this.newLineAt;
+      this.newLineAt = -1;
+      if (newLineAt != -1 && !CodeBlockSpan.leaveOnNewLine(text, codeBlocks, newLineAt) &&
+        CodeBlockSpan.leaveBeforeOnNewLine(text, codeBlocks, newLineAt) &&
+        getSelectionStart() == newLineAt + 1 && getSelectionEnd() == newLineAt + 1) {
+        setSelection(newLineAt);
+      }
+      if (CodeBlockSpan.updateBlocks(text, codeBlocks, allowNew, changedStart, changedEnd)) {
+        removeCallbacks(updateNewCodeBlocks);
+        post(updateNewCodeBlocks);
+      }
+      for (CodeBlockSpan block : codeBlocks) {
+        block.setColorTheme(forcedTheme);
+      }
+      // Colors already found go on at once, not from the next frame
+      final Layout layout = getLayout();
+      if (layout != null && !codeBlocks.isEmpty()) {
+        setCodeBlocksVisibleRange(layout, false);
+      }
+    } finally {
+      isUpdatingCodeBlocks = false;
+    }
+    invalidate();
+  }
+
+  private void setCodeBlocksVisibleRange (Layout layout, boolean isDrawing) {
+    final int firstLine = layout.getLineForVertical(getScrollY());
+    final int lastLine =
+      layout.getLineForVertical(getScrollY() + getHeight() - getPaddingTop() - getPaddingBottom());
+    final int lineCount = lastLine - firstLine + 1;
+    final int maxLine = layout.getLineCount() - 1;
+    final int nearStart = layout.getLineStart(Math.max(firstLine - lineCount / 2, 0));
+    final int nearEnd = layout.getLineEnd(Math.min(lastLine + lineCount / 2, maxLine));
+    final int aroundStart = layout.getLineStart(Math.max(firstLine - lineCount, 0));
+    final int aroundEnd = layout.getLineEnd(Math.min(lastLine + lineCount, maxLine));
+    for (int i = 0; i < codeBlocks.size(); i++) {
+      codeBlocks.get(i).setVisibleRange(nearStart, nearEnd, aroundStart, aroundEnd, isDrawing);
+    }
+  }
+
+  private boolean deleteBeforeCodeBlock () {
+    // A block never joins the line before it
+    final Editable text = getText();
+    final int start = getSelectionStart();
+    if (text == null || start != getSelectionEnd() ||
+      CodeBlockSpan.findAt(text, codeBlocks, start) == null) {
+      return false;
+    }
+    if (start > 0 && text.charAt(start - 1) == '\n') {
+      if (start == 1) {
+        text.delete(0, 1);
+      } else if (text.charAt(start - 2) == '\n') {
+        // The first of the two line breaks, as the empty line may end the block before
+        text.delete(start - 2, start - 1);
+      } else {
+        setSelection(start - 1);
+      }
+    }
+    return true;
+  }
+
+  @Override
+  public boolean onKeyDown (int keyCode, KeyEvent event) {
+    if (keyCode == KeyEvent.KEYCODE_DEL && deleteBeforeCodeBlock()) {
+      return true;
+    }
+    return super.onKeyDown(keyCode, event);
+  }
+
+  private InputConnection wrapCodeBlocks (@Nullable InputConnection ic) {
+    if (ic == null) {
+      return null;
+    }
+    return new InputConnectionWrapper(ic, false) {
+      @Override
+      public boolean deleteSurroundingText (int beforeLength, int afterLength) {
+        return (beforeLength > 0 && afterLength == 0 && deleteBeforeCodeBlock()) ||
+          super.deleteSurroundingText(beforeLength, afterLength);
+      }
+
+      @Override
+      public boolean deleteSurroundingTextInCodePoints (int beforeLength, int afterLength) {
+        return (beforeLength > 0 && afterLength == 0 && deleteBeforeCodeBlock()) ||
+          super.deleteSurroundingTextInCodePoints(beforeLength, afterLength);
+      }
+    };
   }
 
   private void rebuildQuoteBlocks () {
