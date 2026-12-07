@@ -197,6 +197,7 @@ import okio.BufferedSource;
 import okio.Okio;
 import okio.Sink;
 import okio.Source;
+import tgx.player.PlayerRenderersFactory;
 import tgx.player.VideoDecoders;
 import tgx.td.Td;
 import tgx.td.data.HlsPath;
@@ -735,14 +736,31 @@ public class U {
     boolean preferExtensions,
     MediaCodecSelector decoderSelector
   ) {
-    // new AdaptiveVideoTrackSelection.Factory(new DefaultBandwidthMeter())
+    final int extensionMode = getExtensionMode(preferExtensions);
+    return newExoPlayer(context, extensionMode, extensionMode, decoderSelector);
+  }
+
+  public static int getExtensionMode (boolean preferExtensions) {
     // DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
     // DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-    final int extensionMode = preferExtensions || org.thunderdog.challegram.unsorted.Settings.instance().getNewSetting(org.thunderdog.challegram.unsorted.Settings.SETTING_FLAG_FORCE_EXO_PLAYER_EXTENSIONS) ?
+    boolean forceExtensions = org.thunderdog.challegram.unsorted.Settings.instance().getNewSetting(
+      org.thunderdog.challegram.unsorted.Settings.SETTING_FLAG_FORCE_EXO_PLAYER_EXTENSIONS
+    );
+    return preferExtensions || forceExtensions ?
       DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER :
       DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON;
-    final RenderersFactory renderersFactory = new DefaultRenderersFactory(context)
-      .setExtensionRendererMode(extensionMode)
+  }
+
+  public static ExoPlayer newExoPlayer (
+    Context context,
+    int audioExtensionMode,
+    int videoExtensionMode,
+    MediaCodecSelector decoderSelector
+  ) {
+    // new AdaptiveVideoTrackSelection.Factory(new DefaultBandwidthMeter())
+    final RenderersFactory renderersFactory =
+      new PlayerRenderersFactory(context, videoExtensionMode)
+      .setExtensionRendererMode(audioExtensionMode)
       .setEnableDecoderFallback(true)
       .setMediaCodecSelector(decoderSelector);
     final MediaSource.Factory mediaSourceFactory = new DefaultMediaSourceFactory(context, new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true));
