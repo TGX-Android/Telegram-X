@@ -32,9 +32,15 @@ fun webViewCapabilities(context: Context): WebViewCapabilities {
   )
 }
 
+fun hasWebProxyProfiles(): Boolean = false
+
 fun setWebProxyProfile(webView: WebView, name: String): Boolean = false
 
+fun webProxyProfileNames(prefix: String): List<String> = emptyList()
+
 fun deleteWebProxyProfile(name: String) = Unit
+
+fun clearWebProxyProfile(name: String, done: () -> Unit) = done()
 
 fun installWebProxyBridge(
   webView: WebView,

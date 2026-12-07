@@ -1300,6 +1300,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
             activeCalls.clear();
             setHaveActiveCalls(false);
           }
+          WebProxyCarriers.closeAll(this, forceErase);
 
           synchronized (clientLock) {
             client.closeState++; // 1

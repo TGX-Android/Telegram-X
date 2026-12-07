@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Build
+import android.os.SystemClock
 import android.util.Base64
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
@@ -25,21 +26,27 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
 import org.drinkless.tdlib.TdApi
+import org.thunderdog.challegram.config.Config
 import org.thunderdog.challegram.tool.UI
 import java.io.ByteArrayInputStream
-import java.security.SecureRandom
 
 /**
- * One carrier of a web proxy: a hidden web view of its own, with a disposable profile where
- * WebView has profiles, that loads the relay page of [address] once and carries messages between
- * it and [host]. Everything runs on the main thread, where WebView keeps its views. Any failure
- * destroys the web view and its profile and is reported once by [Host.onFailed].
+ * One carrier of a web proxy: a hidden web view of its own, with the profile of its account in
+ * the network of the moment where WebView has profiles, see [WebProxyCarriers.takeProfile], that
+ * loads the relay page of [address] once and carries messages between it and [host]. Everything
+ * runs on the main thread, where WebView keeps its views. Any failure destroys the web view and is
+ * reported once by [Host.onFailed].
  */
 class WebProxyCarrier(
   context: Context,
   private val address: CarrierAddress,
   private val bridgeName: String,
-  private val host: Host
+  private val host: Host,
+  profile: String,
+  /** A carrier used the profile before: its HTTP cache is cleared too */
+  isReused: Boolean,
+  /** When the carrier was asked for, before its profile was cleared */
+  private val startTime: Long = SystemClock.uptimeMillis()
 ) {
   interface Host {
     fun onText(text: String)
@@ -49,7 +56,6 @@ class WebProxyCarrier(
     fun onFailed(error: TdApi.WebProxyCarrierError)
   }
 
-  private val profile = "carrier-" + randomName()
   private val webView = WebView(context.applicationContext)
   private val hasProfile = tgx.flavor.setWebProxyProfile(webView, profile)
   private var bridge: CarrierBridge? = null
@@ -61,6 +67,9 @@ class WebProxyCarrier(
   private var isDone = false
 
   init {
+    if (hasProfile && isReused) {
+      webView.clearCache(true)
+    }
     configure(webView.settings)
     webView.webViewClient = Client()
     webView.webChromeClient = Chrome()
@@ -142,6 +151,9 @@ class WebProxyCarrier(
       return
     }
     this.document = document
+    if (!hasPassed && Config.ENABLE_TEST_HOOKS) {
+      testFirstMessageListener?.invoke(SystemClock.uptimeMillis() - startTime)
+    }
     hasPassed = true
     if (message != null) {
       host.onText(message)
@@ -181,9 +193,6 @@ class WebProxyCarrier(
     bridge = null
     webView.stopLoading()
     webView.destroy()
-    if (hasProfile) {
-      UI.post { tgx.flavor.deleteWebProxyProfile(profile) }
-    }
   }
 
   @SuppressLint("SetJavaScriptEnabled")
@@ -383,6 +392,10 @@ class WebProxyCarrier(
   }
 
   companion object {
+    /** Test hook: the milliseconds from the start of a carrier to the first message of its page */
+    @JvmStatic
+    var testFirstMessageListener: ((Long) -> Unit)? = null
+
     /** The largest message either way, above the 1 MiB frames of tproxy-server */
     const val MAX_MESSAGE_BYTES = 2 * 1024 * 1024
     const val MAX_QUEUED_MESSAGES = 4096
@@ -407,11 +420,5 @@ class WebProxyCarrier(
       } catch (e: IllegalArgumentException) {
         null
       }
-
-    private fun randomName(): String {
-      val bytes = ByteArray(16)
-      SecureRandom().nextBytes(bytes)
-      return bytes.joinToString("") { "%02x".format(it) }
-    }
   }
 }

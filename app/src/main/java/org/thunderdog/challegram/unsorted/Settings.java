@@ -4698,9 +4698,10 @@ public class Settings {
   private static final String KEY_PROXY_ITEM_PREFIX = "proxy_item_";
   // type:byte[] description: Proxy configuration (constructor, server, port, ?username, ?password)
   private static final String KEY_PROXY_PREFIX_CONFIG = KEY_PROXY_ITEM_PREFIX + "config_"; // + proxy_id
-  // type:byte[] description: Web proxy configuration (constructor, server, port, path, secret),
-  // apart from other proxies, because older builds remove configurations they can't read
+  // type:byte[] description: Web proxy configuration, apart, as older builds remove unknown ones
   private static final String KEY_WEB_PROXY_PREFIX_CONFIG = "web_proxy_config_"; // + proxy_id
+  // type:String[] description: Profiles of WebView of carriers, deleted at the next start
+  private static final String KEY_WEB_PROXY_PROFILES = "web_proxy_profiles";
   // type:long   description: Last connection time (in milliseconds)
   @Deprecated
   private static final String KEY_PROXY_PREFIX_CONNECTION_TIME = KEY_PROXY_ITEM_PREFIX + "time_"; // + proxy_id + "_" + accountId
@@ -5275,6 +5276,27 @@ public class Settings {
     }
 
     return true;
+  }
+
+  public void addWebProxyProfile (String name) {
+    // Before a carrier loads it, so that the next start deletes it, also after a crash
+    String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+    if (names == null) {
+      names = new String[] {name};
+    } else {
+      names = Arrays.copyOf(names, names.length + 1);
+      names[names.length - 1] = name;
+    }
+    pmc.putStringArray(KEY_WEB_PROXY_PROFILES, names);
+  }
+
+  public @Nullable String[] takeWebProxyProfiles () {
+    // Profiles of the processes before this one, once at its start
+    String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+    if (names != null) {
+      pmc.remove(KEY_WEB_PROXY_PROFILES);
+    }
+    return names;
   }
 
   public static final double PROXY_UPDATE_AWAIT_SECONDS = 1.5;

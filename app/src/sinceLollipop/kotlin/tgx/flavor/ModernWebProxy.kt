@@ -37,6 +37,9 @@ fun webViewCapabilities(context: Context): WebViewCapabilities {
   )
 }
 
+fun hasWebProxyProfiles(): Boolean =
+  WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
 fun setWebProxyProfile(webView: WebView, name: String): Boolean {
   // Right after the web view is made, before anything else uses it
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -47,13 +50,40 @@ fun setWebProxyProfile(webView: WebView, name: String): Boolean {
   return true
 }
 
+fun webProxyProfileNames(prefix: String): List<String> {
+  // Profiles of carriers that exist now, also those of a process that ended before deleting them
+  if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+    return emptyList()
+  }
+  return ProfileStore.getInstance().allProfileNames.filter { it.startsWith(prefix) }
+}
+
 fun deleteWebProxyProfile(name: String) {
-  // After the web view of the profile is destroyed
+  // Only of a profile that no web view has loaded; WebView 124 throws for an unknown name
+  if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+    return
+  }
+  val store = ProfileStore.getInstance()
+  if (name !in store.allProfileNames) {
+    return
+  }
   try {
-    ProfileStore.getInstance().deleteProfile(name)
+    store.deleteProfile(name)
   } catch (e: IllegalStateException) {
     // Still in use by a view that WebView hasn't let go of yet
   }
+}
+
+fun clearWebProxyProfile(name: String, done: () -> Unit) {
+  // A profile loaded in the process, before a carrier takes it again: the storages of every
+  // origin, with service workers and caches of scripts, then the cookies
+  if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+    done()
+    return
+  }
+  val profile = ProfileStore.getInstance().getOrCreateProfile(name)
+  profile.webStorage.deleteAllData()
+  profile.cookieManager.removeAllCookies { done() }
 }
 
 fun installWebProxyBridge(
