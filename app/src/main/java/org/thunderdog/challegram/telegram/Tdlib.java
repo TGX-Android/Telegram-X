@@ -6554,7 +6554,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void setProxy (int proxyId, @Nullable TdApi.Proxy proxy) {
-    setProxy(client(), proxyId, proxy);
+    // An instance asleep takes the proxy of the settings when it wakes
+    performOptional(client -> setProxy(client, proxyId, proxy), null);
   }
 
   private void setProxy (Client client, int proxyId, @Nullable TdApi.Proxy proxy) {
