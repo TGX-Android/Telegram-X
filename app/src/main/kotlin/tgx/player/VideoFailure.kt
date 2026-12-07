@@ -17,6 +17,7 @@ import androidx.media3.common.Format
 enum class VideoFailureReason {
   DROPS_FRAMES,
   NO_FRAMES,
+  NO_OUTPUT,
   NO_DECODER,
   CHOSEN_FAILED,
   NEEDS_CONNECTION

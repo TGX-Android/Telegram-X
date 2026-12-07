@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import tgx.flavor.claimsVideoFormat
 import tgx.flavor.claimsVideoProfile
+import tgx.flavor.videoRendererException
 
 enum class SoftwareVideoReason {
   NO_HARDWARE,
@@ -109,6 +110,23 @@ fun describeFailedVideoDecoders(context: Context, error: PlaybackException): Str
       appendVideoDecoders(format, decoders, SystemVideoFormatSupport(context))
     }
   }.trimEnd()
+}
+
+fun noVideoPictureError(
+  message: String,
+  rendererName: String,
+  rendererIndex: Int,
+  format: Format
+): ExoPlaybackException {
+  // As a renderer whose decoders exceed the format, so that the failure names it
+  return videoRendererException(
+    IllegalStateException(message),
+    rendererName,
+    rendererIndex,
+    format,
+    C.FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
+  )
 }
 
 fun exceededVideoFormatName(context: Context, error: PlaybackException): String? {

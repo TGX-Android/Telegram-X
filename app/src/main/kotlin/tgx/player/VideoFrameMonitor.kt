@@ -47,6 +47,7 @@ class VideoFrameMonitor {
   private var steadySteps = 0
   private var droppingSteps = 0
   private var silentMs = 0L
+  private var swallowingMs = 0L
   private var waitingMs = 0L
   private var knownFrames = 0
   private var knownMs = 0L
@@ -66,6 +67,7 @@ class VideoFrameMonitor {
     steadySteps = 0
     droppingSteps = 0
     silentMs = 0L
+    swallowingMs = 0L
     waitingMs = 0L
     lastFrames = 0
     lastMs = 0L
@@ -94,6 +96,7 @@ class VideoFrameMonitor {
         steadySteps = 0
         droppingSteps = 0
         silentMs = 0L
+        swallowingMs = 0L
         waitingMs += sample.timeMs - previous.timeMs
         if (waitingMs >= WAITING_LIMIT_MS) VideoFailureReason.NO_FRAMES else null
       }
@@ -115,11 +118,18 @@ class VideoFrameMonitor {
     steadySteps++
     if (processed == 0) {
       droppingSteps = 0
+      // None ever came out, though more frames are in than a decoder keeps for their order
+      val isSwallowing = sample.processed == 0 && sample.ahead >= MIN_SWALLOWED_FRAMES
+      swallowingMs = if (isSwallowing) swallowingMs + elapsedMs else 0L
+      if (swallowingMs >= SWALLOWING_LIMIT_MS) {
+        return VideoFailureReason.NO_OUTPUT
+      }
       silentMs = if (hasUnshown(sample) && isFrameRateKnown(sample)) silentMs + elapsedMs else 0L
       val limitMs = max(SILENCE_LIMIT_MS, sample.durationMs / SILENCE_SHARE_OF)
       return if (silentMs >= limitMs) VideoFailureReason.NO_FRAMES else null
     }
     silentMs = 0L
+    swallowingMs = 0L
     aheadBefore = aheadNow
     aheadNow = sample.ahead
     // The first step follows e.g. a start or a seek, whose first frames may come late
@@ -187,5 +197,9 @@ class VideoFrameMonitor {
 
     private const val WAITING_LIMIT_MS = 5_000L
     private const val MIN_BUFFERED_MS = 8_000L
+
+    // H.264 and HEVC keep up to 16 frames for their order, decoders a few more for their work
+    private const val MIN_SWALLOWED_FRAMES = 60
+    private const val SWALLOWING_LIMIT_MS = 3_000L
   }
 }

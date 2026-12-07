@@ -194,6 +194,7 @@ import tgx.player.SoftwareVideo;
 import tgx.player.SoftwareVideos;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoFailure;
+import tgx.player.VideoFailureReason;
 import tgx.td.ChatId;
 import tgx.td.MessageId;
 import tgx.td.Td;
@@ -3487,21 +3488,28 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     boolean needsConnection
   ) {
     String info = VideoPlayerView.getErrorText(context, error, item, needsConnection);
-    showOptions(info, new int[]{R.id.btn_view, R.id.btn_cancel}, new String[]{Lang.getString(R.string.ViewVideoError), Lang.getString(R.string.Cancel)}, new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_bug_report_24, R.drawable.baseline_cancel_24}, (itemView, id) -> {
-      if (id == R.id.btn_view) {
-        String decoders = SoftwareVideos.describeFailedVideoDecoders(context, error);
-        showVideoLog(
-          Log.toPreviewString(error) +
-          "\n\n" +
-          (decoders != null ? decoders + "\n\n" : "") +
-          U.getUsefulMetadata(tdlib) +
-          "\n\n" +
-          Log.toString(error, true)
-        );
-      }
-      return true;
-    }, getForcedTheme());
-    return true;
+    return showOptions(
+      info,
+      new int[] {R.id.btn_view, R.id.btn_cancel},
+      new String[] {Lang.getString(R.string.ViewVideoError), Lang.getString(R.string.Cancel)},
+      new int[] {OptionColor.RED, OptionColor.NORMAL},
+      new int[] {R.drawable.baseline_bug_report_24, R.drawable.baseline_cancel_24},
+      (itemView, id) -> {
+        if (id == R.id.btn_view) {
+          String decoders = SoftwareVideos.describeFailedVideoDecoders(context, error);
+          showVideoLog(
+            Log.toPreviewString(error) +
+            "\n\n" +
+            (decoders != null ? decoders + "\n\n" : "") +
+            U.getUsefulMetadata(tdlib) +
+            "\n\n" +
+            Log.toString(error, true)
+          );
+        }
+        return true;
+      },
+      getForcedTheme()
+    ) != null;
   }
 
   private boolean canShowVideoAlert (MediaItem item, @Nullable MediaCellView cell) {
@@ -3518,6 +3526,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       context.getCurrentPopupWindow() != popupView;
     if (!canShowVideoAlert(item, cell) || isCovered) {
       return false;
+    }
+    if (failure.reason == VideoFailureReason.NO_OUTPUT &&
+      failure.error instanceof PlaybackException) {
+      return onDisplayError((PlaybackException) failure.error, item, false);
     }
     String info;
     int decoderRes = R.string.VideoDecoderCurrent;

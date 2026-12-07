@@ -43,6 +43,7 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
@@ -481,6 +482,15 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         otherDecoders.add(decoder);
       }
     }
+    String counters = "rendered " + sample.rendered + ", dropped " + sample.dropped +
+      ", skipped " + sample.skipped + ", queued " + sample.queued;
+    if (reason == VideoFailureReason.NO_OUTPUT) {
+      if (!hasRenderedFrame && !isFormatClaimed(current, otherDecoders)) {
+        failWithoutPicture(current, counters);
+        return;
+      }
+      reason = VideoFailureReason.NO_FRAMES;
+    }
     // A decoder that says it's too slow for the video drops frames as it should
     boolean isExpected = reason == VideoFailureReason.DROPS_FRAMES &&
       current != null && !current.claimsFormat;
@@ -491,10 +501,83 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         videoDecoderName,
         current,
         otherDecoders,
-        "rendered " + sample.rendered + ", dropped " + sample.dropped +
-          ", skipped " + sample.skipped + ", queued " + sample.queued,
+        counters,
         null
       ));
+    }
+  }
+
+  private boolean isFormatClaimed (
+    @Nullable VideoDecoderOption current,
+    List<VideoDecoderOption> otherDecoders
+  ) {
+    // Also by decoders that failed on it, e.g. for a while
+    if (current == null || current.claimsFormat) {
+      return true;
+    }
+    for (VideoDecoderOption decoder : otherDecoders) {
+      if (decoder.claimsFormat) {
+        return true;
+      }
+    }
+    SystemVideoFormatSupport support = new SystemVideoFormatSupport(context);
+    for (MediaCodecInfo decoder : decoderSelector.decodersOf(videoFormat)) {
+      if (support.claimsFormat(decoder, videoFormat)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private void failWithoutPicture (VideoDecoderOption decoder, String counters) {
+    if (!VideoDecoders.areVideoDecodersQueried()) {
+      // Its text names the format once they're queried, at one of the next steps
+      VideoDecoders.prefetchVideoDecoders();
+      return;
+    }
+    if (replaceFailedOriginal(null)) {
+      return;
+    }
+    if (needsConnection()) {
+      warnOfFailure(new VideoFailure(
+        VideoFailureReason.NEEDS_CONNECTION,
+        videoFormat,
+        videoDecoderName,
+        decoder,
+        Collections.emptyList(),
+        counters,
+        null
+      ));
+      return;
+    }
+    int rendererIndex = C.INDEX_UNSET;
+    String rendererName = "VideoRenderer";
+    for (int i = 0; i < player.getRendererCount(); i++) {
+      Renderer renderer = player.getRenderer(i);
+      if (renderer.getTrackType() == C.TRACK_TYPE_VIDEO &&
+        renderer.getState() != Renderer.STATE_DISABLED) {
+        rendererIndex = i;
+        rendererName = renderer.getName();
+        break;
+      }
+    }
+    ExoPlaybackException error = SoftwareVideos.noVideoPictureError(
+      videoDecoderName + " shows no frame: " + counters,
+      rendererName,
+      rendererIndex,
+      videoFormat
+    );
+    if (callback.onVideoFailure(new VideoFailure(
+      VideoFailureReason.NO_OUTPUT,
+      videoFormat,
+      videoDecoderName,
+      decoder,
+      Collections.emptyList(),
+      counters,
+      error
+    ))) {
+      Log.e(Log.TAG_VIDEO, "Unable to play video", error);
+      stopAtFailure(new Failure(error, currentItem, false));
     }
   }
 
@@ -1226,12 +1309,16 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         currentItem,
         isVideoDecoderError(error) && needsConnection()
       );
-      setVideo(null);
-      this.failure = failure;
+      stopAtFailure(failure);
       showFailure(failure);
-      if (callback != null) {
-        callback.onPlayError();
-      }
+    }
+  }
+
+  private void stopAtFailure (Failure failure) {
+    setVideo(null);
+    this.failure = failure;
+    if (callback != null) {
+      callback.onPlayError();
     }
   }
 
