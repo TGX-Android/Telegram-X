@@ -74,7 +74,8 @@ abstract class PatchJetpackMediaTask : DefaultTask() {
 
   private fun patchSourceCode(file: File): String {
     val fileName = file.nameWithoutExtension
-    return file.readText()
+    val source = file.readText()
+    return (if (file.name == "vpx_jni.cc") patchVpxChroma(source) else source)
       .replace(Regex("^#define LOG_TAG \"[^\"]+\"\n", RegexOption.MULTILINE), "")
       .replace(Regex("(?<=^#include <)android/(?=log.h)", RegexOption.MULTILINE), "")
       .replace(Regex("^jint JNI(?=_OnLoad\\s*\\(JavaVM\\s*\\*)", RegexOption.MULTILINE), "extern \"C\" jint ${fileName}")
@@ -97,5 +98,82 @@ abstract class PatchJetpackMediaTask : DefaultTask() {
         }
         "${func}(TAG_NDK,"
     }
+  }
+
+  private fun patchVpxChroma(source: String): String {
+    // It copies the chroma of every frame to the surface as 4:2:0, so 4:4:4 got wrong colors
+    return source
+      .replace("\r\n", "\n")
+      .replaceOnce(
+        "struct JniFrameBuffer {\n",
+        """
+        |static void copyChromaAs420(uint8_t* dest, int destStride, const uint8_t* src,
+        |                            int srcStride, int width, int height, int xShift,
+        |                            int yShift, int srcWidth, int srcHeight) {
+        |  if (xShift == 1 && yShift == 1) {
+        |    for (int y = 0; y < height; y++) {
+        |      memcpy(dest, src + y * srcStride, width);
+        |      dest += destStride;
+        |    }
+        |    return;
+        |  }
+        |  const int xStep = 2 >> xShift;
+        |  const int yStep = 2 >> yShift;
+        |  for (int y = 0; y < height; y++) {
+        |    const uint8_t* row0 = src + std::min(y * yStep, srcHeight - 1) * srcStride;
+        |    const uint8_t* row1 =
+        |        src + std::min(y * yStep + yStep - 1, srcHeight - 1) * srcStride;
+        |    for (int x = 0; x < width; x++) {
+        |      const int x0 = std::min(x * xStep, srcWidth - 1);
+        |      const int x1 = std::min(x * xStep + xStep - 1, srcWidth - 1);
+        |      dest[x] = (row0[x0] + row0[x1] + row1[x0] + row1[x1] + 2) >> 2;
+        |    }
+        |    dest += destStride;
+        |  }
+        |}
+        |
+        |struct JniFrameBuffer {
+        |""".trimMargin()
+      )
+      .replaceOnce(
+        "  int d_h;\n\n private:",
+        "  int d_h;\n  int x_chroma_shift;\n  int y_chroma_shift;\n\n private:"
+      )
+      .replaceOnce(
+        "    jfb->d_h = img->d_h;\n",
+        "    jfb->d_h = img->d_h;\n" +
+          "    jfb->x_chroma_shift = img->x_chroma_shift;\n" +
+          "    jfb->y_chroma_shift = img->y_chroma_shift;\n"
+      )
+      .replaceOnce(
+        """
+        |  for (int y = 0; y < height; y++) {
+        |    memcpy(dest_base, src_base, stride);
+        |    memcpy(dest_v_base, src_v_base, stride);
+        |    src_base += src_uv_stride;
+        |    src_v_base += src_uv_stride;
+        |    dest_base += dest_uv_stride;
+        |    dest_v_base += dest_uv_stride;
+        |  }
+        |""".trimMargin(),
+        """
+        |  const int x_shift = srcBuffer->x_chroma_shift;
+        |  const int y_shift = srcBuffer->y_chroma_shift;
+        |  const int src_uv_width = (srcBuffer->d_w + x_shift) >> x_shift;
+        |  const int src_uv_height = (srcBuffer->d_h + y_shift) >> y_shift;
+        |  copyChromaAs420(dest_base, dest_uv_stride, src_base, src_uv_stride, stride, height,
+        |                  x_shift, y_shift, src_uv_width, src_uv_height);
+        |  copyChromaAs420(dest_v_base, dest_uv_stride, src_v_base, src_uv_stride, stride,
+        |                  height, x_shift, y_shift, src_uv_width, src_uv_height);
+        |""".trimMargin()
+      )
+  }
+
+  private fun String.replaceOnce(oldValue: String, newValue: String): String {
+    val index = indexOf(oldValue)
+    if (index == -1 || indexOf(oldValue, index + 1) != -1) {
+      fatal("Expected exactly one occurrence of: $oldValue")
+    }
+    return replaceRange(index, index + oldValue.length, newValue)
   }
 }

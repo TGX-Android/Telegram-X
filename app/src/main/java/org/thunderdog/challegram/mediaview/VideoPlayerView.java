@@ -85,6 +85,7 @@ import tgx.player.OriginalVideoFailures;
 import tgx.player.SoftwareVideo;
 import tgx.player.SoftwareVideos;
 import tgx.player.SystemVideoFormatSupport;
+import tgx.player.VideoDecoderChoice;
 import tgx.player.VideoDecoderOption;
 import tgx.player.VideoDecoderOptions;
 import tgx.player.VideoDecoderSelector;
@@ -683,7 +684,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
           @Nullable DecoderReuseEvaluation decoderReuseEvaluation
         ) {
           if (listenedPlayer == player) {
-            videoFormat = format;
+            videoFormat = VideoDecoderChoice.withVp9CodecsForSystem(format);
             checkSoftwareVideo(listenedPlayer);
           }
         }
@@ -1031,7 +1032,9 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       isVideoDecoderError(error)) {
       Log.w(Log.TAG_VIDEO, "Chosen video decoder %s failed", error, chosenDecoder.name);
       VideoDecoderOption failed = chosenDecoder;
-      Format format = ((ExoPlaybackException) error).rendererFormat;
+      Format format = VideoDecoderChoice.withVp9CodecsForSystem(
+        ((ExoPlaybackException) error).rendererFormat
+      );
       MediaCodecInfo decoder = getFailedDecoder(error);
       if (decoder != null) {
         decoderSelector.leaveOut(decoder, error);

@@ -17,7 +17,9 @@ import android.os.Handler
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import tgx.flavor.newVideoRenderer
 
 class PlayerRenderersFactory(
   context: Context,
@@ -43,5 +45,22 @@ class PlayerRenderersFactory(
       allowedVideoJoiningTimeMs,
       out
     )
+    val index = out.indexOfFirst {
+      it is MediaCodecVideoRenderer
+    }
+    if (index != -1) {
+      newVideoRenderer(
+        context,
+        codecAdapterFactory,
+        mediaCodecSelector,
+        allowedVideoJoiningTimeMs,
+        enableDecoderFallback,
+        eventHandler,
+        eventListener,
+        MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
+      )?.let {
+        out[index] = it
+      }
+    }
   }
 }

@@ -55,9 +55,7 @@ fun findVideoDecoders(
       claimsFormat = support.claimsFormat(it, format)
     )
   }
-  val decodesFormat = format.sampleMimeType == MimeTypes.VIDEO_VP9 && VpxLibrary.isAvailable() &&
-    (VpxLibrary.isHighBitDepthSupported() || !isHighBitDepthVp9(format))
-  val name = if (decodesFormat) "libvpx${VpxLibrary.getVersion()}" else null
+  val name = if (isDecodedInApp(format)) "libvpx${VpxLibrary.getVersion()}" else null
   if (name == null || !isOffered(name)) {
     return system
   }
@@ -68,6 +66,10 @@ fun findVideoDecoders(
     claimsFormat = true
   )
 }
+
+internal fun isDecodedInApp(format: Format): Boolean =
+  format.sampleMimeType == MimeTypes.VIDEO_VP9 && VpxLibrary.isAvailable() &&
+    (VpxLibrary.isHighBitDepthSupported() || !isHighBitDepthVp9(format))
 
 internal fun isHighBitDepthVp9(format: Format): Boolean {
   val profile = format.codecs.orEmpty()
