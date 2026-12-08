@@ -675,7 +675,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   @Override
   public void onFocusChanged (MaterialEditTextGroup v, boolean isFocused) {
     if (isFocused) {
-      isCodeFocusedByScreen = isKeyboardAwaitingCountry = false;
+      isCodeFocusedByScreen = isKeyboardAwaiting = false;
       setLockFocusView(v.getEditText());
       if (v.getEditText().getId() == R.id.login_country) {
         setInCountryMode(true);
@@ -1079,7 +1079,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
               codeView.setText(finalCode);
               isSettingDetectedCode = false;
               if (moveFocus) {
-                setLockFocusView(numberView.getEditText());
+                setLockFocusView(numberView.getEditText(), !isKeyboardAwaiting);
               }
               if (showKeyboard) {
                 Keyboard.show(numberView.getEditText());
@@ -1088,15 +1088,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
               selectedCallingCode = finalCode;
             }
           }
-          if (isKeyboardAwaitingCountry) {
-            isKeyboardAwaitingCountry = false;
-            View focusView = getLockFocusView();
-            setLockFocusView(focusView);
-            if (isFocused() && !isPaused() && !context().isPasscodeShowing() &&
-              !context().isWindowPopupShowing()) {
-              Keyboard.show(focusView);
-            }
-          }
+          showAwaitedKeyboard();
           executeScheduledAnimationIfReady();
         });
       }
@@ -1490,6 +1482,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     fetchPasskeyParameters((parameters, error) -> {
       if (isAwaitingPasskeyParameters) {
         isAwaitingPasskeyParameters = false;
+        showAwaitedKeyboard();
         executeScheduledAnimationIfReady();
       }
       if (passkeyRequestId != requestId) {
@@ -1972,7 +1965,29 @@ public class PhoneController extends EditBaseController<Void> implements Setting
 
   // Controller stuff
 
-  private boolean oneShot, isCodeFocusedByScreen, isKeyboardAwaitingCountry;
+  private boolean oneShot, isCodeFocusedByScreen, isKeyboardAwaiting;
+  private long keyboardAwaitingTime;
+
+  private boolean isKeyboardBlocked () {
+    boolean isCodeLocked = codeView != null && getLockFocusView() == codeView.getEditText();
+    return (isCodeLocked && !isCountryDetected) ||
+      (isAwaitingPasskeyParameters && Passkeys.hasPendingPasskey());
+  }
+
+  private void showAwaitedKeyboard () {
+    if (!isKeyboardAwaiting || isKeyboardBlocked()) {
+      return;
+    }
+    isKeyboardAwaiting = false;
+    long waited = SystemClock.elapsedRealtime() - keyboardAwaitingTime;
+    Log.i(Log.TAG_ACCOUNTS, "Phone screen: keyboard after %d ms", waited);
+    View focusView = getLockFocusView();
+    setLockFocusView(focusView);
+    if (isFocused() && !isPaused() && !context().isPasscodeShowing() &&
+      !context().isWindowPopupShowing()) {
+      Keyboard.show(focusView);
+    }
+  }
 
   public void onAuthorizationReady () {
     if (UI.inTestMode() && codeView != null && numberView != null && isFocused()) {
@@ -2104,10 +2119,12 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       setLockFocusView(numberView.getEditText());
       isCodeLocked = false;
     }
-    if (!oneShot && isCodeLocked && !isCountryDetected) {
-      // The keyboard opens once the country is known, so that it doesn't move to the number
-      isKeyboardAwaitingCountry = true;
-      setLockFocusView(codeView.getEditText(), false);
+    View lockFocusView = getLockFocusView();
+    if (!oneShot && lockFocusView != null && isKeyboardBlocked()) {
+      // Shown once: it would move to the number, and Autofill would ask without the passkey
+      isKeyboardAwaiting = true;
+      keyboardAwaitingTime = SystemClock.elapsedRealtime();
+      setLockFocusView(lockFocusView, false);
     }
     super.onFocus();
     showEmulatorPrompt();
