@@ -6108,6 +6108,7 @@
   <string name="PasskeyNotFound">No passkey for Telegram was found.</string>
   <string name="PasskeyLoginCancelled">No passkey was chosen.</string>
   <string name="PasskeyNoResponse">Your password manager didn\'t respond. Please try again.</string>
+  <string name="PasskeyLoggingIn">Logging in with your passkey…</string>
   <string name="ReminderAddPasskey">Protect your account</string>
   <string name="ReminderAddPasskeyText">Log in with your face, fingerprint or screen lock</string>
   <string name="ReminderAddPasskeyDescription">Add a passkey to log in to Telegram with your face, fingerprint or screen lock instead of a code.</string>

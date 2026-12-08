@@ -58,6 +58,7 @@ import org.thunderdog.challegram.emoji.EmojiFilter;
 import org.thunderdog.challegram.navigation.BackHeaderButton;
 import org.thunderdog.challegram.navigation.HeaderView;
 import org.thunderdog.challegram.navigation.Menu;
+import org.thunderdog.challegram.navigation.TooltipOverlayView;
 import org.thunderdog.challegram.telegram.TGLegacyManager;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibAccount;
@@ -1458,6 +1459,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   private final Runnable passkeyTimeout = this::onPasskeyTimeout;
   private final Runnable passkeyCheckTimeout = this::onPasskeyCheckTimeout;
   private final Runnable passkeyRenewal = this::renewPasskeyParameters;
+  private @Nullable TooltipOverlayView.TooltipInfo passkeyCheckTooltip;
 
   private void setPasskeyProgress (boolean inProgress) {
     isPasskeyProgress = inProgress;
@@ -1816,6 +1818,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     }
     showError(null);
     setPasskeyProgress(true);
+    showPasskeyCheckTooltip();
     UI.cancel(passkeyRenewal);
     final int checkId = ++passkeyCheckCount;
     passkeyCheckId = checkId;
@@ -1839,6 +1842,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
           }
           passkeyCheckId = 0;
           UI.cancel(passkeyCheckTimeout);
+          hidePasskeyCheckTooltip();
           setPasskeyProgress(false);
           logPasskey(0, "check #" + checkId + ": " + answer);
           if (!isError) {
@@ -1855,12 +1859,34 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     });
   }
 
+  private void showPasskeyCheckTooltip () {
+    hidePasskeyCheckTooltip();
+    View button = getDoneButton();
+    if (button != null) {
+      passkeyCheckTooltip = context().tooltipManager()
+        .builder(button)
+        .controller(this)
+        .ignoreViewScale(true)
+        .preventHideOnTouch(true)
+        .icon(R.drawable.baseline_vpn_key_24)
+        .show(tdlib, R.string.PasskeyLoggingIn);
+    }
+  }
+
+  private void hidePasskeyCheckTooltip () {
+    if (passkeyCheckTooltip != null) {
+      passkeyCheckTooltip.hideNow();
+      passkeyCheckTooltip = null;
+    }
+  }
+
   private void onPasskeyCheckTimeout () {
     if (passkeyCheckId == 0) {
       return;
     }
     logPasskey(0, "check #" + passkeyCheckId + ": timeout, no answer");
     passkeyCheckId = 0;
+    hidePasskeyCheckTooltip();
     setPasskeyProgress(false);
     showPasskeyError(Lang.getString(R.string.PasskeyLoginError));
     refreshPendingPasskey();
@@ -2068,6 +2094,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     cancelPasskeyRequest();
     UI.cancel(passkeyRenewal);
     UI.cancel(passkeyCheckTimeout);
+    hidePasskeyCheckTooltip();
   }
 
   @Override
