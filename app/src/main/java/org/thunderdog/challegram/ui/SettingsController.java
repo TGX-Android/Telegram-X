@@ -1456,7 +1456,7 @@ public class SettingsController extends ViewController<Void> implements
         });
       } else if (id == R.id.btn_addPasskey) {
         SettingsPasskeysController controller = new SettingsPasskeysController(context, tdlib);
-        controller.setArguments(new SettingsPasskeysController.Args(true, null));
+        controller.setArguments(new SettingsPasskeysController.Args(true, null, null));
         navigateTo(controller);
       } else if (id == R.id.btn_info) {
         tdlib.ui().openUrl(this, Lang.getStringSecure(R.string.url_faqPhoneNumber), new TdlibUi.UrlOpenParameters().forceInstantView());

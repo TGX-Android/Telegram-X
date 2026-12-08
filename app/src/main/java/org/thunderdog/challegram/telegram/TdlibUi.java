@@ -4043,7 +4043,7 @@ public class TdlibUi extends Handler {
                     boolean addPasskey = privacyAndSecurity.subsection.equals("passkey/create");
                     SettingsPasskeysController c =
                       new SettingsPasskeysController(context.context(), context.tdlib());
-                    c.setArguments(new SettingsPasskeysController.Args(addPasskey, null));
+                    c.setArguments(new SettingsPasskeysController.Args(addPasskey, null, null));
                     result = c;
                   } else if (!Passkeys.isSupported()) {
                     String text = Lang.getString(R.string.PasskeysUnsupported);

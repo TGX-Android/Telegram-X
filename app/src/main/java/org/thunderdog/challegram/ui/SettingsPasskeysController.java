@@ -25,6 +25,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.tool.Strings;
@@ -50,10 +51,16 @@ public class SettingsPasskeysController
 
   public static class Args {
     public final boolean addPasskey;
+    public final @Nullable TdApi.Passkey[] passkeys;
     public final @Nullable Listener listener;
 
-    public Args (boolean addPasskey, @Nullable Listener listener) {
+    public Args (
+      boolean addPasskey,
+      @Nullable TdApi.Passkey[] passkeys,
+      @Nullable Listener listener
+    ) {
       this.addPasskey = addPasskey;
+      this.passkeys = passkeys;
       this.listener = listener;
     }
   }
@@ -108,8 +115,24 @@ public class SettingsPasskeysController
 
   private SettingsAdapter adapter;
   private @Nullable List<TdApi.Passkey> passkeys;
+  private @Nullable TdApi.Error error;
+  private boolean needAddPasskey;
   private boolean isAddingPasskey;
   private @Nullable CancellationSignal passkeyCreation;
+
+  @Override
+  public void setArguments (Args args) {
+    super.setArguments(args);
+    needAddPasskey = args.addPasskey;
+    if (args.passkeys != null) {
+      passkeys = new ArrayList<>(Arrays.asList(args.passkeys));
+    }
+  }
+
+  @Override
+  public boolean needAsynchronousAnimation () {
+    return passkeys == null && error == null;
+  }
 
   @Override
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
@@ -123,20 +146,32 @@ public class SettingsPasskeysController
     };
     buildCells();
     recyclerView.setAdapter(adapter);
-    tdlib.send(new TdApi.GetLoginPasskeys(), (result, error) -> runOnUiThreadOptional(() -> {
-      if (error != null) {
-        UI.showError(error);
-        navigateBack();
-        return;
-      }
-      passkeys = new ArrayList<>(Arrays.asList(result.passkeys));
-      buildCells();
-      notifyPasskeysChanged();
-      Args args = getArguments();
-      if (args != null && args.addPasskey) {
-        addPasskey();
-      }
-    }));
+    if (passkeys == null) {
+      tdlib.send(new TdApi.GetLoginPasskeys(), (result, error) -> runOnUiThreadOptional(() -> {
+        if (error != null) {
+          this.error = error;
+        } else {
+          passkeys = new ArrayList<>(Arrays.asList(result.passkeys));
+          notifyPasskeysChanged();
+        }
+        buildCells();
+        executeScheduledAnimation();
+        addPasskeyIfNeeded();
+      }));
+    }
+  }
+
+  @Override
+  public void onFocus () {
+    super.onFocus();
+    addPasskeyIfNeeded();
+  }
+
+  private void addPasskeyIfNeeded () {
+    if (needAddPasskey && passkeys != null && isFocused()) {
+      needAddPasskey = false;
+      addPasskey();
+    }
   }
 
   private void notifyPasskeysChanged () {
@@ -170,8 +205,10 @@ public class SettingsPasskeysController
 
   private void buildCells () {
     List<ListItem> items = new ArrayList<>();
-    if (passkeys == null) {
-      items.add(new ListItem(ListItem.TYPE_PROGRESS));
+    if (error != null) {
+      items.add(new ListItem(ListItem.TYPE_EMPTY, 0, 0, TD.toErrorString(error), false));
+    } else if (passkeys == null) {
+      return;
     } else if (passkeys.isEmpty()) {
       CharSequence intro = Strings.replaceBoldTokens(
         Lang.getString(R.string.PasskeysIntro),
