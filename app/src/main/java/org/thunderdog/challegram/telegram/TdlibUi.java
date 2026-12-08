@@ -123,6 +123,7 @@ import org.thunderdog.challegram.ui.SettingsFoldersController;
 import org.thunderdog.challegram.ui.SettingsLanguageController;
 import org.thunderdog.challegram.ui.SettingsLogOutController;
 import org.thunderdog.challegram.ui.SettingsNotificationController;
+import org.thunderdog.challegram.ui.SettingsPasskeysController;
 import org.thunderdog.challegram.ui.SettingsPhoneController;
 import org.thunderdog.challegram.ui.SettingsPrivacyController;
 import org.thunderdog.challegram.ui.SettingsPrivacyKeyController;
@@ -188,6 +189,7 @@ import me.vkryl.core.lambda.RunnableData;
 import me.vkryl.core.lambda.RunnableLong;
 import me.vkryl.core.unit.ByteUnit;
 import me.vkryl.core.util.ConditionalExecutor;
+import tgx.flavor.Passkeys;
 import tgx.td.ChatId;
 import tgx.td.ChatPosition;
 import tgx.td.MessageId;
@@ -4036,7 +4038,21 @@ public class TdlibUi extends Handler {
                 }
 
                 case "passkey":
-                case "passkey/create":
+                case "passkey/create": {
+                  if (SettingsPasskeysController.isAvailable(context.tdlib())) {
+                    boolean addPasskey = privacyAndSecurity.subsection.equals("passkey/create");
+                    SettingsPasskeysController c =
+                      new SettingsPasskeysController(context.context(), context.tdlib());
+                    c.setArguments(new SettingsPasskeysController.Args(addPasskey, null));
+                    result = c;
+                  } else if (!Passkeys.isSupported()) {
+                    String text = Lang.getString(R.string.PasskeysUnsupported);
+                    showLinkTooltip(tdlib, R.drawable.baseline_warning_24, text, openParameters);
+                  } else {
+                    unsupported.run();
+                  }
+                  break;
+                }
 
                 case "messages":
                 case "messages/set-price":

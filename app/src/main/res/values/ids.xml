@@ -237,6 +237,7 @@
   <item type="id" name="controller_privacySettings" />
   <item type="id" name="controller_sessions" />
   <item type="id" name="controller_websites" />
+  <item type="id" name="controller_passkeys" />
   <item type="id" name="controller_instantView" />
 
   <item type="id" name="controller_media_gallery" />
@@ -568,6 +569,10 @@
   <item type="id" name="btn_sessions" />
   <item type="id" name="btn_2fa" />
   <item type="id" name="btn_loginEmail" />
+  <item type="id" name="btn_passkeys" />
+  <item type="id" name="btn_passkey" />
+  <item type="id" name="btn_addPasskey" />
+  <item type="id" name="btn_deletePasskey" />
   <item type="id" name="btn_changeEmail" />
   <item type="id" name="btn_suggestion" />
   <item type="id" name="btn_accountTTL" />

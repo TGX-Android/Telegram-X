@@ -2666,6 +2666,8 @@ public class TD {
       case "PHONE_NUMBER_INVALID": res = R.string.login_InvalidPhone; break;
       case "PHONE_CODE_INVALID": case "EMAIL_CODE_INVALID": res = R.string.InvalidCode; break;
       case "FRESH_RESET_AUTHORISATION_FORBIDDEN": res = R.string.TerminateSessionFreshError; break;
+      case "PASSKEY_ORIGIN_MISMATCH": res = R.string.error_PASSKEY_ORIGIN_MISMATCH; break;
+      case "PASSKEY_CREDENTIAL_NOT_FOUND": res = R.string.error_PASSKEY_CREDENTIAL_NOT_FOUND; break;
       case "PHONE_NUMBER_OCCUPIED": res = R.string.PhoneNumberInUse; break;
       case "PHONE_NUMBER_BANNED": res = R.string.login_PHONE_NUMBER_BANNED; break;
       case ERROR_USER_PRIVACY: res = R.string.UserPrivacyRestricted; break;

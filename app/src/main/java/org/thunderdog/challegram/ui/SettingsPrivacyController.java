@@ -110,6 +110,8 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
           v.setData(getAuthorizationsCount());
         } else if (itemId == R.id.btn_passcode) {
           v.setData(Passcode.instance().getModeName());
+        } else if (itemId == R.id.btn_passkeys) {
+          v.setData(SettingsPasskeysController.passkeysValue(passkeys));
         } else if (itemId == R.id.btn_accountTTL) {
           v.setData(getAccountTTLIn());
         } else if (itemId == R.id.btn_hideSecretChats) {
@@ -145,6 +147,15 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_passcode, R.drawable.baseline_lock_24, R.string.PasscodeTitle));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      if (SettingsPasskeysController.isAvailable(tdlib)) {
+        items.add(new ListItem(
+          ListItem.TYPE_VALUED_SETTING,
+          R.id.btn_passkeys,
+          R.drawable.baseline_vpn_key_24,
+          R.string.Passkeys
+        ));
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      }
       items.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_2fa, R.drawable.mrgrigri_baseline_textbox_password_24, R.string.TwoStepVerification));
       if (passwordState != null && !StringUtils.isEmpty(passwordState.loginEmailAddressPattern)) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
@@ -269,6 +280,11 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
     tdlib.send(new TdApi.GetAccountTtl(), (accountTtl) -> runOnUiThreadOptional(() ->
       setAccountTTL(accountTtl)
     ), UI::showError);
+    if (!isOnlyPrivacy() && SettingsPasskeysController.isAvailable(tdlib)) {
+      tdlib.send(new TdApi.GetLoginPasskeys(), (result) -> runOnUiThreadOptional(() ->
+        setPasskeys(result.passkeys)
+      ), UI::showError);
+    }
     tdlib.send(new TdApi.GetConnectedWebsites(), (websites) -> runOnUiThreadOptional(() ->
       setWebsites(websites)
     ), UI::showError);
@@ -484,6 +500,10 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
     } else if (id == R.id.btn_passcode) {
       lastClickedButton = id;
       tdlib.ui().openPasscodeSetup(this);
+    } else if (id == R.id.btn_passkeys) {
+      SettingsPasskeysController c = new SettingsPasskeysController(context, tdlib);
+      c.setArguments(new SettingsPasskeysController.Args(false, this::setPasskeys));
+      navigateTo(c);
     } else if (id == R.id.btn_2fa) {
       if (passwordState != null) {
         if (!passwordState.hasPassword) {
@@ -667,6 +687,13 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
 
   public TdApi.ConnectedWebsites getWebsites () {
     return websites;
+  }
+
+  private @Nullable TdApi.Passkey[] passkeys;
+
+  private void setPasskeys (TdApi.Passkey[] passkeys) {
+    this.passkeys = passkeys;
+    adapter.updateValuedSettingById(R.id.btn_passkeys);
   }
 
   // Password state

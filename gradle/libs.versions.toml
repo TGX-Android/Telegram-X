@@ -68,6 +68,7 @@ androidx-camera-latest = "1.7.0"
 androidx-media-latest = "1.11.1"
 androidx-tracing-latest = "2.0.5"
 androidx-palette-latest = "1.1.0"
+androidx-credentials-latest = "1.6.0"
 
 firebase-messaging-latest = "26.0.2"
 
@@ -197,6 +198,9 @@ androidx-browser-latest = { module = "androidx.browser:browser", version.ref = "
 androidx-webkit-lollipop = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit-lollipop" }
 androidx-webkit-marshmallow = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit-marshmallow" }
 androidx-webkit-latest = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit-latest" }
+
+androidx-credentials-latest = { module = "androidx.credentials:credentials", version.ref = "androidx-credentials-latest" }
+androidx-credentials-play-services-auth-latest = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials-latest" }
 
 androidx-gridlayout-legacy = { module = "androidx.gridlayout:gridlayout", version.ref = "androidx-gridlayout-legacy" }
 androidx-gridlayout-latest = { module = "androidx.gridlayout:gridlayout", version.ref = "androidx-gridlayout-latest" }

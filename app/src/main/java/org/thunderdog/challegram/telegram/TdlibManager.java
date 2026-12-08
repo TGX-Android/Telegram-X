@@ -1334,6 +1334,17 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     return TdlibAccount.NO_ID;
   }
 
+  public int hasAccountWithUserId (long userId, boolean isDebug) {
+    final int targetInstanceMode = isDebug ? Tdlib.Mode.DEBUG : Tdlib.Mode.NORMAL;
+    for (TdlibAccount account : accounts) {
+      if (account.tdlibInstanceMode() == targetInstanceMode && account.getKnownUserId() == userId &&
+        !account.isUnauthorized() && !account.isLoggingOut()) {
+        return account.id;
+      }
+    }
+    return TdlibAccount.NO_ID;
+  }
+
   public int hasAccountWithName (String firstName, String lastName, int excludeAccountId) {
     final int size = accounts.size();
     for (int i = size - 1; i >= 0; i--) {

@@ -6083,5 +6083,34 @@
   <string name="DeleteCallHistoryForEveryone">Delete for everyone</string>
   <string name="RestrictedContent">Restricted Content</string>
   <string name="SensitiveContent">Sensitive Content</string>
+  <string name="Passkeys">Passkeys</string>
+  <string name="xPasskeys_one">%1$s passkey</string>
+  <string name="xPasskeys_other">%1$s passkeys</string>
+  <string name="PasskeysUnsupported">Passkeys require Android 9 or newer.</string>
+  <string name="PasskeysIntro">**Protect your account**\n\nLog in with your face, fingerprint or screen lock instead of a code. Your passkey is stored safely in the password manager you choose.</string>
+  <string name="PasskeysInfo">Your passkeys are stored securely in your password manager.</string>
+  <string name="PasskeysPasscodeInfo">Passcode Lock protects Telegram X only on this device: a passkey logs you in on other devices without it.</string>
+  <string name="PasskeyCreate">Create Passkey</string>
+  <string name="PasskeyAdd">Add Passkey</string>
+  <string name="PasskeyAdded">You can now log in with %1$s.</string>
+  <string name="PasskeyUnnamed">Passkey</string>
+  <string name="PasskeyCreatedDate">Created %1$s</string>
+  <string name="PasskeyLastUsedDate">Last used %1$s</string>
+  <string name="PasskeyDeleteInfo">Once deleted, %1$s can\'t be used to log in. Don\'t forget to remove it from your password manager too.</string>
+  <string name="PasskeyDelete">Delete Passkey</string>
+  <string name="PasskeyNoProvider">No Passkey App</string>
+  <string name="PasskeyNoProviderInfo">Set a screen lock to keep passkeys in Google Password Manager, or install another app that keeps passkeys.</string>
+  <string name="PasskeyFreshSession">For security reasons, you can\'t add a passkey on a device that you\'ve just logged in to. Please try again later or add it on another device.</string>
+  <string name="PasskeyCreateError">Couldn\'t create a passkey. Please try again later.</string>
+  <string name="PasskeyLoginError">Couldn\'t log in with a passkey. Please try again.</string>
+  <string name="PasskeysLimit">You can\'t add more than %1$s passkeys.</string>
+  <string name="PasskeyLogin">Log in with a passkey</string>
+  <string name="PasskeyNotFound">No passkey for Telegram was found.</string>
+  <string name="ReminderAddPasskey">Protect your account</string>
+  <string name="ReminderAddPasskeyText">Log in with your face, fingerprint or screen lock</string>
+  <string name="ReminderAddPasskeyDescription">Add a passkey to log in to Telegram with your face, fingerprint or screen lock instead of a code.</string>
+  <string name="ReminderAddPasskeyHide">Hide Suggestion</string>
+  <string name="error_PASSKEY_ORIGIN_MISMATCH">This build of Telegram X can\'t use passkeys.</string>
+  <string name="error_PASSKEY_CREDENTIAL_NOT_FOUND">This passkey was deleted from your account.</string>
 
 </resources>

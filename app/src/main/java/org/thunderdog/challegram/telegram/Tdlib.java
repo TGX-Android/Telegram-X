@@ -137,6 +137,7 @@ import me.vkryl.core.lambda.RunnableInt;
 import me.vkryl.core.lambda.RunnableLong;
 import me.vkryl.core.util.ConditionalExecutor;
 import tgx.app.RecaptchaProviderRegistry;
+import tgx.flavor.Passkeys;
 import tgx.td.ChatId;
 import tgx.td.ChatPosition;
 import tgx.td.JSON;
@@ -12517,6 +12518,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR: {
         return true;
       }
+      case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR: {
+        return Passkeys.isSupported();
+      }
       default: {
         Td.assertSuggestedAction_17e8d183();
         break;
@@ -12582,7 +12586,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     ResolvableProblem.CHECK_PHONE_NUMBER,
     ResolvableProblem.SET_BIRTHDATE,
     ResolvableProblem.SET_LOGIN_EMAIL,
-    ResolvableProblem.CALLS
+    ResolvableProblem.CALLS,
+    ResolvableProblem.ADD_LOGIN_PASSKEY
   })
   public @interface ResolvableProblem {
     int
@@ -12593,7 +12598,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       CHECK_PHONE_NUMBER = 4,
       SET_BIRTHDATE = 5,
       SET_LOGIN_EMAIL = 6,
-      CALLS = 7;
+      CALLS = 7,
+      ADD_LOGIN_PASSKEY = 8;
   }
 
   @ResolvableProblem
@@ -12622,6 +12628,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           return ResolvableProblem.SET_BIRTHDATE;
         case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR:
           return ResolvableProblem.SET_LOGIN_EMAIL;
+        case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR:
+          return ResolvableProblem.ADD_LOGIN_PASSKEY;
         default:
           Td.assertSuggestedAction_17e8d183();
           throw Td.unsupported(singleAction);
