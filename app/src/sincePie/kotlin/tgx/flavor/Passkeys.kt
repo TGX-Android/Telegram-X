@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.util.Base64
 import android.view.View
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 import androidx.credentials.CreateCredentialResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
@@ -128,12 +129,16 @@ fun getPasskey(
   return cancellationSignal
 }
 
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+fun hasPendingPasskey(): Boolean =
+  Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+
 fun setPendingPasskey(
   views: Array<View>,
   parameters: String,
   callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
 ) {
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+  if (!hasPendingPasskey()) {
     return
   }
   // Parameters that can't make a request fail the request of a tap, which says so
@@ -148,6 +153,11 @@ fun setPendingPasskey(
   for (view in views) {
     view.pendingGetCredentialRequest = pendingRequest
   }
+  // Autofill takes the request when a field is entered, so a focused one is entered again
+  val focused = views.firstOrNull { it.isFocused } ?: return
+  val autofill = focused.context.getSystemService(android.view.autofill.AutofillManager::class.java)
+  autofill?.cancel()
+  autofill?.notifyViewEntered(focused)
 }
 
 private fun loginRequest(parameters: String, onlyImmediatelyAvailable: Boolean) =
@@ -184,6 +194,13 @@ private fun deliverPasskey(
 // A response that androidx.credentials couldn't parse comes as CustomCredential with the same data
 private const val BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON =
   "androidx.credentials.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON"
+
+fun challengeLifetime(parameters: String): Long =
+  try {
+    JSONObject(publicKeyOptions(parameters)).optLong("timeout")
+  } catch (e: Exception) {
+    0L
+  }
 
 fun userIdOfPasskey(check: TdApi.CheckAuthenticationPasskey): Long {
   // Telegram's user handle is "<dcId>:<userId>"

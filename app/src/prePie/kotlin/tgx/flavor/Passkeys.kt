@@ -37,10 +37,14 @@ fun getPasskey(
 ): CancellationSignal? =
   null
 
+fun hasPendingPasskey(): Boolean = false
+
 fun setPendingPasskey(
   views: Array<View>,
   parameters: String,
   callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
 ) = Unit
+
+fun challengeLifetime(parameters: String): Long = 0L
 
 fun userIdOfPasskey(check: TdApi.CheckAuthenticationPasskey): Long = 0L
