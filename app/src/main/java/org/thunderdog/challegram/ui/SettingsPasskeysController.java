@@ -223,10 +223,8 @@ public class SettingsPasskeysController
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.PasskeysPasscodeInfo));
       }
     } else {
-      items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
-      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       for (TdApi.Passkey passkey : passkeys) {
-        if (items.size() > 2) {
+        if (!items.isEmpty()) {
           items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         }
         items.add(newPasskeyItem(passkey));
