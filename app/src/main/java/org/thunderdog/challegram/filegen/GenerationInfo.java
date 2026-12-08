@@ -24,6 +24,9 @@ public abstract class GenerationInfo {
   static final String TYPE_PHOTO_THUMB = "pthumb";
   static final String TYPE_VIDEO_THUMB = "vthumb";
   static final String TYPE_MUSIC_THUMB = "mthumb";
+  // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+  static final String TYPE_PDF_THUMB = "pdthumb";
+  // endregion
   static final String TYPE_VIDEO = "video";
   static final String TYPE_AVATAR = "avatar";
   public static final String TYPE_LOTTIE_STICKER_PREVIEW = "asthumb";
