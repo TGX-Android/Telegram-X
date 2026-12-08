@@ -21,6 +21,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.os.SystemClock;
+import android.telephony.TelephonyManager;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.Layout;
@@ -79,10 +80,13 @@ import org.thunderdog.challegram.widget.MaterialEditTextGroup;
 import org.thunderdog.challegram.widget.NoScrollTextView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 
 import me.vkryl.android.AppInstallationUtil;
@@ -594,6 +598,10 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     recyclerView.setAdapter(adapter);
 
     TGLegacyManager.instance().addEmojiListener(adapter);
+    if (StringUtils.isEmpty(selectedCallingCode)) {
+      currentCountryCode = getPhoneCountryCode(context);
+      isCountryOfPhone = currentCountryCode != null;
+    }
     loadCountries();
     if (mode == MODE_LOGIN && !UI.inTestMode() && Passkeys.isSupported()) {
       // The keyboard builds its suggestions when a field gets the focus
@@ -666,7 +674,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   @Override
   public void onFocusChanged (MaterialEditTextGroup v, boolean isFocused) {
     if (isFocused) {
-      isCodeFocusedByScreen = false;
+      isCodeFocusedByScreen = isKeyboardAwaitingCountry = false;
       setLockFocusView(v.getEditText());
       if (v.getEditText().getId() == R.id.login_country) {
         setInCountryMode(true);
@@ -718,12 +726,13 @@ public class PhoneController extends EditBaseController<Void> implements Setting
         codeView.setText(numeric);
       } else {
         String phoneNumber = numberView.getEditText().getText().toString();
-        findAndUpdateCountry(numeric, Strings.getNumber(phoneNumber), true);
+        findAndUpdateCountry(numeric, Strings.getNumber(phoneNumber), !isSettingDetectedCode);
         checkNumber(phoneNumber);
         updateDoneState();
       }
       showError(null);
-      if (text.length() == 4 && codeView.getEditText().getSelectionEnd() == text.length()) {
+      if (!isSettingDetectedCode && text.length() == 4 &&
+        codeView.getEditText().getSelectionEnd() == text.length()) {
         Keyboard.show(numberView.getEditText());
       }
     } else if (inputId == R.id.login_phone) {
@@ -747,7 +756,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   }
 
   private @Nullable String filledPhoneNumber;
-  private boolean isSplittingPhoneNumber, isCountryDetected;
+  private boolean isSplittingPhoneNumber, isCountryDetected, isSettingDetectedCode;
 
   private boolean splitPhoneNumber (String text, @Nullable String detectedCode) {
     boolean hasPlus = text.startsWith("+");
@@ -777,6 +786,27 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       }
     }
     return false;
+  }
+
+  private static @Nullable String getPhoneCountryCode (Context context) {
+    String country;
+    try {
+      TelephonyManager manager =
+        (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+      country = manager != null ? manager.getSimCountryIso() : null;
+    } catch (Throwable t) {
+      country = null;
+    }
+    // The time zone follows the city chosen in the system's settings
+    if (StringUtils.isEmpty(country) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      try {
+        country = android.icu.util.TimeZone.getRegion(TimeZone.getDefault().getID());
+      } catch (IllegalArgumentException e) {
+        country = null;
+      }
+    }
+    // Zones of no country, e.g. Etc/UTC, give a region such as "001"
+    return country != null && country.length() == 2 ? country.toUpperCase(Locale.ROOT) : null;
   }
 
   private static boolean isFullPhoneNumber (String digits) {
@@ -812,6 +842,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   }
 
   private String currentCountryCode;
+  private boolean isCountryOfPhone;
   private TdApi.CountryInfo selectedCountry;
   private boolean selectedCountryByUser;
   private String selectedCallingCode = "";
@@ -1009,7 +1040,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   private void loadCountries () {
     Runnable check = () -> {
       if (countries != null && currentCountryCode != null) {
-        Set<String> countryCodes = tdlib.possibleCountryCodes(currentCountryCode);
+        Set<String> countryCodes = isCountryOfPhone ?
+          Collections.singleton(currentCountryCode) :
+          tdlib.possibleCountryCodes(currentCountryCode);
         AtomicReference<TdApi.CountryInfo> initialCountryRef = new AtomicReference<>();
         for (String countryCode : countryCodes) {
           TdApi.CountryInfo countryInfo = findCountry(countries, countryCode);
@@ -1040,7 +1073,10 @@ public class PhoneController extends EditBaseController<Void> implements Setting
                 getLockFocusView() == codeView.getEditText();
               boolean showKeyboard = moveFocus && codeView.getEditText().isFocused() &&
                 context().isKeyboardVisible();
+              // The focus moves only as below, not as after a code typed by the user
+              isSettingDetectedCode = true;
               codeView.setText(finalCode);
+              isSettingDetectedCode = false;
               if (moveFocus) {
                 setLockFocusView(numberView.getEditText());
               }
@@ -1051,15 +1087,41 @@ public class PhoneController extends EditBaseController<Void> implements Setting
               selectedCallingCode = finalCode;
             }
           }
+          if (isKeyboardAwaitingCountry) {
+            isKeyboardAwaitingCountry = false;
+            View focusView = getLockFocusView();
+            setLockFocusView(focusView);
+            if (isFocused() && !isPaused() && !context().isPasscodeShowing() &&
+              !context().isWindowPopupShowing()) {
+              Keyboard.show(focusView);
+            }
+          }
           executeScheduledAnimationIfReady();
         });
       }
     };
+    boolean isCountryKnown = currentCountryCode != null;
     tdlib.getCountries(countries -> {
+      boolean isCountryOfPhoneMissing = isCountryOfPhone && countries.length > 0 &&
+        findCountry(countries, currentCountryCode) == null;
+      if (isCountryOfPhoneMissing) {
+        isCountryOfPhone = false;
+        currentCountryCode = null;
+      }
       this.countries = countries;
       runOnUiThreadOptional(() -> splitFilledPhoneNumber(null));
-      check.run();
+      if (isCountryOfPhoneMissing) {
+        requestCountryCode(check);
+      } else {
+        check.run();
+      }
     });
+    if (!isCountryKnown) {
+      requestCountryCode(check);
+    }
+  }
+
+  private void requestCountryCode (Runnable check) {
     tdlib.send(new TdApi.GetCountryCode(), (countryCode, error) -> {
       this.currentCountryCode = countryCode != null ? countryCode.text : "";
       check.run();
@@ -1884,7 +1946,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
 
   // Controller stuff
 
-  private boolean oneShot, isCodeFocusedByScreen;
+  private boolean oneShot, isCodeFocusedByScreen, isKeyboardAwaitingCountry;
 
   public void onAuthorizationReady () {
     if (UI.inTestMode() && codeView != null && numberView != null && isFocused()) {
@@ -2014,6 +2076,11 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     if (!oneShot && isCodeLocked && !StringUtils.isEmpty(selectedCallingCode)) {
       setLockFocusView(numberView.getEditText());
       isCodeLocked = false;
+    }
+    if (!oneShot && isCodeLocked && !isCountryDetected) {
+      // The keyboard opens once the country is known, so that it doesn't move to the number
+      isKeyboardAwaitingCountry = true;
+      setLockFocusView(codeView.getEditText(), false);
     }
     super.onFocus();
     showEmulatorPrompt();
