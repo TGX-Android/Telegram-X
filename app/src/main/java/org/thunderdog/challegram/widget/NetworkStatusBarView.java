@@ -26,6 +26,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 
 import org.drinkless.tdlib.TdApi;
@@ -194,9 +195,16 @@ public class NetworkStatusBarView extends FrameLayoutFix implements Destroyable,
   @Override
   public void onAccountSwitched (TdlibAccount newAccount, TdApi.User profile, int reason, TdlibAccount oldAccount) {
     Tdlib tdlib = newAccount.activeTdlib();
-    if (tdlib != null) {
+    if (tdlib != null && screenTdlib == null) {
       updateNetworkState(tdlib);
     }
+  }
+
+  private @Nullable Tdlib screenTdlib;
+
+  public void setScreenTdlib (@Nullable Tdlib screenTdlib) {
+    this.screenTdlib = screenTdlib;
+    updateNetworkState(screenTdlib != null ? screenTdlib : TdlibManager.instance().current());
   }
 
   @Override
@@ -241,7 +249,7 @@ public class NetworkStatusBarView extends FrameLayoutFix implements Destroyable,
 
   @Override
   public void onConnectionDisplayStatusChanged (Tdlib tdlib, boolean isCurrent) {
-    if (isCurrent) {
+    if (screenTdlib != null ? tdlib == screenTdlib : isCurrent) {
       updateNetworkState(tdlib);
     }
   }
