@@ -1226,6 +1226,29 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (tdlib != null) {
       tdlib.setOnline(isOnline);
     }
+    if (screenTdlib != null && screenTdlib != tdlib) {
+      screenTdlib.setOnline(isOnline);
+    }
+  }
+
+  // Offline, TDLib waits up to 5 minutes between its attempts to connect
+  private @Nullable Tdlib screenTdlib;
+
+  public final @Nullable Tdlib screenTdlib () {
+    return screenTdlib;
+  }
+
+  public final void setScreenTdlib (@Nullable Tdlib screenTdlib) {
+    if (this.screenTdlib == screenTdlib) {
+      return;
+    }
+    if (this.screenTdlib != null && this.screenTdlib != tdlib) {
+      this.screenTdlib.setOnline(false);
+    }
+    this.screenTdlib = screenTdlib;
+    if (screenTdlib != null && activityState == UI.State.RESUMED) {
+      screenTdlib.setOnline(true);
+    }
   }
 
   protected boolean needPasscode () {
