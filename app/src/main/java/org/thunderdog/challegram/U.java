@@ -136,6 +136,7 @@ import org.thunderdog.challegram.tool.Intents;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.TGMimeType;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.ui.InstantViewController;
 import org.thunderdog.challegram.ui.TextController;
 import org.thunderdog.challegram.unsorted.AppContext;
 import org.thunderdog.challegram.util.AppBuildInfo;
@@ -157,6 +158,7 @@ import java.io.RandomAccessFile;
 import java.lang.ref.SoftReference;
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -182,6 +184,7 @@ import javax.microedition.khronos.egl.EGL11;
 import me.vkryl.android.AppInstallationUtil;
 import me.vkryl.android.LocaleUtils;
 import me.vkryl.android.SdkVersion;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.ArrayUtils;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.FileUtils;
@@ -1359,9 +1362,18 @@ public class U {
   }
 
   public static void openFile (TdlibDelegate context, String displayName, File file, String mimeType, int viewCount) {
+    openFile(context, displayName, file, mimeType, viewCount, true);
+  }
+
+  private static void openFile (TdlibDelegate context, String displayName, File file, String mimeType, int viewCount, boolean allowMarkdown) {
     String extension = getExtension(file.getPath());
     if (StringUtils.isEmpty(mimeType)) {
       mimeType = U.resolveMimeType(file.getPath(), extension);
+    }
+
+    if (allowMarkdown && isMarkdownViewerAvailable(file, extension, mimeType)) {
+      openMarkdown(context, displayName, file, mimeType, viewCount); // @MadeByLLM("sonnet-5.5", id = "markdown-instant-view")
+      return;
     }
 
     if ((!StringUtils.isEmpty(extension) && TGMimeType.isPlainTextExtension(extension)) || (!StringUtils.isEmpty(mimeType) && TGMimeType.isPlainTextMimeType(mimeType))) {
@@ -1378,11 +1390,60 @@ public class U {
 
     String newMimeType = U.resolveMimeType(file.getPath());
     if (!StringUtils.isEmpty(newMimeType) && !StringUtils.equalsOrBothEmpty(mimeType, newMimeType)) {
-      openFile(context, displayName, file, newMimeType, viewCount);
+      openFile(context, displayName, file, newMimeType, viewCount, allowMarkdown);
       return;
     }
 
     UI.showToast(R.string.NoAppToOpen, Toast.LENGTH_SHORT);
+  }
+
+  @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+  private static boolean isMarkdownViewerAvailable (File file, String extension, String mimeType) {
+    return !org.thunderdog.challegram.unsorted.Settings.instance().getNewSetting(
+        org.thunderdog.challegram.unsorted.Settings.SETTING_FLAG_NO_IN_APP_MARKDOWN
+    ) &&
+        TGMimeType.isMarkdown(extension, mimeType) &&
+        file.length() <= Config.MAX_MARKDOWN_FILE_SIZE;
+  }
+
+  @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+  private static void openMarkdown (
+      TdlibDelegate context,
+      String displayName,
+      File file,
+      String mimeType,
+      int viewCount
+  ) {
+    String title = StringUtils.isEmpty(displayName) ? file.getName() : displayName;
+    Background.instance().post(() -> {
+      InstantViewController.Args args;
+      try {
+        TextController.Arguments sourceArguments =
+            TextController.Arguments.fromFile(title, file.getPath(), mimeType).setViews(viewCount);
+        args = InstantViewController.Args.forMarkdown(title, readUtf8(file), sourceArguments);
+      } catch (Throwable t) {
+        Log.e("Cannot open markdown file", t);
+        UI.post(() -> openFile(context, displayName, file, mimeType, viewCount, false));
+        return;
+      }
+      UI.post(() -> {
+        InstantViewController c = new InstantViewController(context.context(), context.tdlib());
+        c.setArguments(args);
+        UI.navigateTo(c);
+      });
+    });
+  }
+
+  @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+  private static String readUtf8 (File file) throws IOException {
+    try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream((int) file.length())) {
+      byte[] buffer = new byte[8192];
+      int read;
+      while ((read = in.read(buffer)) != -1) {
+        out.write(buffer, 0, read);
+      }
+      return out.toString(StandardCharsets.UTF_8.name());
+    }
   }
 
   private static Method hiddenDurationScale;
