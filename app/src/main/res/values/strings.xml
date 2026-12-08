@@ -6116,4 +6116,12 @@
   <string name="error_PASSKEY_ORIGIN_MISMATCH">This build of Telegram X can\'t use passkeys.</string>
   <string name="error_PASSKEY_CREDENTIAL_NOT_FOUND">This passkey was deleted from your account.</string>
 
+  <string name="AccDescrOpenMenu">Open navigation menu</string>
+  <string name="AccDescrGoBack">Go back</string>
+  <string name="AccDescrClose">Close</string>
+  <string name="AccDescrMoreOptions">More options</string>
+  <string name="AccDescrPipMode">Picture-in-Picture mode</string>
+  <string name="AccDescrKeyboard">Keyboard</string>
+  <string name="AccDescrOpenInBrowser">Open in browser</string>
+
 </resources>
