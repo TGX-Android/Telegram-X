@@ -83,7 +83,6 @@ import org.thunderdog.challegram.widget.NoScrollTextView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -604,10 +603,20 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       isCountryOfPhone = currentCountryCode != null;
     }
     loadCountries();
-    if (mode == MODE_LOGIN && !UI.inTestMode() && Passkeys.isSupported()) {
+    if (mode == MODE_LOGIN && isPasskeyLoginAvailable()) {
       // The keyboard builds its suggestions when a field gets the focus
       isAwaitingPasskeyParameters = true;
       requestPasskey(false, false);
+    }
+  }
+
+  private static boolean isPasskeyLoginAvailable () {
+    return !UI.inTestMode() && Passkeys.isSupported();
+  }
+
+  public static void prefetchPasskeyParameters (Tdlib tdlib) {
+    if (isPasskeyLoginAvailable()) {
+      tdlib.getPasskeyParameters(null);
     }
   }
 
@@ -1436,12 +1445,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   private static final long PASSKEY_TIMEOUT_MS = 15_000;
   private static final long PASSKEY_ANSWER_TIMEOUT_MS = 5_000;
   private static final long PASSKEY_CHECK_TIMEOUT_MS = 30_000;
-  private static final long PASSKEY_CHALLENGE_LIFETIME_MS = 60_000;
 
   private @Nullable CancellationSignal passkeyRequest;
   private int passkeyRequestCount, passkeyRequestId, passkeyCheckCount, passkeyCheckId;
-  private final List<Tdlib.ResultHandler<TdApi.Text>> passkeyParametersCallbacks =
-    new ArrayList<>();
   private boolean isPasskeyRequestByUser;
   private boolean isPasskeyAsked, isPasskeySheetShown, isPasskeySheetWaiting;
   private boolean isPasskeySheetRenewing, isPasskeySheetRenewingByUser;
@@ -1507,22 +1513,20 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   }
 
   private void fetchPasskeyParameters (Tdlib.ResultHandler<TdApi.Text> callback) {
-    passkeyParametersCallbacks.add(callback);
-    // A new challenge ends the one before
-    if (passkeyParametersCallbacks.size() > 1) {
-      return;
-    }
-    TdApi.Function<TdApi.Text> function = new TdApi.GetAuthenticationPasskeyParameters();
-    tdlib.send(function, (parameters, error) -> runOnUiThreadOptional(() -> {
-      if (parameters != null) {
-        onPasskeyParameters(parameters.text);
+    tdlib.getPasskeyParameters((parameters, time, error) -> {
+      Runnable act = () -> {
+        if (parameters != null && time != passkeyParametersTime) {
+          onPasskeyParameters(parameters, time);
+        }
+        callback.onResult(parameters != null ? new TdApi.Text(parameters) : null, error);
+      };
+      // A kept answer comes at once, before the screen's opening waits for it
+      if (UI.inUiThread() && !isDestroyed()) {
+        act.run();
+      } else {
+        runOnUiThreadOptional(act);
       }
-      List<Tdlib.ResultHandler<TdApi.Text>> callbacks = new ArrayList<>(passkeyParametersCallbacks);
-      passkeyParametersCallbacks.clear();
-      for (Tdlib.ResultHandler<TdApi.Text> pending : callbacks) {
-        pending.onResult(parameters, error);
-      }
-    }));
+    });
   }
 
   private void renewClosedPasskeySheet () {
@@ -1559,15 +1563,16 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     passkeyRequest = Passkeys.getPasskey(context, parameters, !byUser, callback);
   }
 
-  private void onPasskeyParameters (String parameters) {
-    long lifetime = Passkeys.challengeLifetime(parameters);
-    passkeyLifetime = lifetime > 0 ? lifetime : PASSKEY_CHALLENGE_LIFETIME_MS;
-    passkeyParametersTime = SystemClock.elapsedRealtime();
+  private void onPasskeyParameters (String parameters, long time) {
+    passkeyLifetime = Tdlib.passkeyChallengeLifetime(parameters);
+    passkeyParametersTime = time;
     passkeyParameters = parameters;
     Passkeys.setPendingPasskey(passkeyFields(), parameters, newPendingPasskeyCallback());
     schedulePasskeyRenewal(0);
-    long renewalDelay = getPasskeyRenewalDelay();
-    logPasskey(0, "parameters, timeout " + lifetime + " ms, renewal in " + renewalDelay);
+    long age = getPasskeyParametersAge();
+    long renewalDelay = Math.max(getPasskeyRenewalDelay() - age, 0);
+    logPasskey(0, "parameters, timeout " + passkeyLifetime + " ms, age " + age + " ms, " +
+      "renewal in " + renewalDelay);
   }
 
   private long getPasskeyParametersAge () {
@@ -1826,6 +1831,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
           return;
         }
         logPasskey(0, "check #" + checkId + ": sent");
+        tdlib.dropPasskeyParameters();
         tdlib.client().send(request, result -> runOnUiThreadOptional(() -> {
           boolean isError = result.getConstructor() == TdApi.Error.CONSTRUCTOR;
           String answer = isError ? ((TdApi.Error) result).message : "ok";
@@ -2110,6 +2116,10 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     UI.cancel(passkeyRenewal);
     UI.cancel(passkeyCheckTimeout);
     hidePasskeyCheckTooltip();
+    if (mode == MODE_LOGIN) {
+      // Kept for the next opening, it'd be renewed soon after, ending the one the keyboard answers
+      tdlib.dropPasskeyParameters();
+    }
   }
 
   @Override

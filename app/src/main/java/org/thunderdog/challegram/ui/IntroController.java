@@ -657,6 +657,7 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
       this.loginRequest.cancel();
       this.loginRequest = null;
       checkInProgress();
+      getTdlib().dropPasskeyParameters();
     }
   }
 
@@ -670,6 +671,7 @@ public class IntroController extends ViewController<Void> implements GLSurfaceVi
     if (this.loginRequest != null && this.loginRequest.language.equals(language))
       return;
     cancelLoginRequest();
+    PhoneController.prefetchPasskeyParameters(getTdlib());
     performRequest(new LanguageRequest(language));
   }
 

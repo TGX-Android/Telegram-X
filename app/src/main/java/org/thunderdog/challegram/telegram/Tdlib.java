@@ -1319,6 +1319,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   @TdlibThread
   private void updateAuthState (ClientHolder context, TdApi.AuthorizationState newAuthState) {
+    dropPasskeyParameters();
     final @Status int prevStatus = authorizationStatus();
     synchronized (dataLock) {
       this.authorizationState = newAuthState;
@@ -6985,6 +6986,86 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         }
       }
     });
+  }
+
+  // A new challenge of a passkey ends the one before it on the server
+
+  public interface PasskeyParametersHandler {
+    void onPasskeyParameters (@Nullable String parameters, long time, @Nullable TdApi.Error error);
+  }
+
+  private static final long PASSKEY_CHALLENGE_LIFETIME_MS = 60_000;
+
+  private final Object passkeyLock = new Object();
+  private @Nullable String passkeyParameters;
+  private long passkeyParametersTime;
+  private int passkeyParametersGeneration;
+  private @Nullable List<PasskeyParametersHandler> passkeyParametersHandlers;
+
+  public static long passkeyChallengeLifetime (String parameters) {
+    long lifetime = Passkeys.challengeLifetime(parameters);
+    return lifetime > 0 ? lifetime : PASSKEY_CHALLENGE_LIFETIME_MS;
+  }
+
+  public void getPasskeyParameters (@Nullable PasskeyParametersHandler handler) {
+    final String keptParameters;
+    final long keptTime;
+    final List<PasskeyParametersHandler> handlers;
+    final int generation;
+    synchronized (passkeyLock) {
+      keptParameters = passkeyParameters;
+      keptTime = passkeyParametersTime;
+      boolean isFresh = keptParameters != null && SystemClock.elapsedRealtime() - keptTime <
+        passkeyChallengeLifetime(keptParameters) * 3 / 4;
+      if (!isFresh) {
+        if (passkeyParametersHandlers != null) {
+          if (handler != null) {
+            passkeyParametersHandlers.add(handler);
+          }
+          return;
+        }
+        handlers = new ArrayList<>();
+        if (handler != null) {
+          handlers.add(handler);
+        }
+        passkeyParametersHandlers = handlers;
+        generation = passkeyParametersGeneration;
+      } else {
+        handlers = null;
+        generation = 0;
+      }
+    }
+    if (handlers == null) {
+      if (handler != null) {
+        handler.onPasskeyParameters(keptParameters, keptTime, null);
+      }
+      return;
+    }
+    send(new TdApi.GetAuthenticationPasskeyParameters(), (result, error) -> {
+      long time = SystemClock.elapsedRealtime();
+      String parameters = result != null ? result.text : null;
+      synchronized (passkeyLock) {
+        if (passkeyParametersHandlers == handlers) {
+          passkeyParametersHandlers = null;
+        }
+        if (parameters != null && generation == passkeyParametersGeneration) {
+          passkeyParameters = parameters;
+          passkeyParametersTime = time;
+        }
+      }
+      for (PasskeyParametersHandler pending : handlers) {
+        pending.onPasskeyParameters(parameters, time, error);
+      }
+    });
+  }
+
+  public void dropPasskeyParameters () {
+    synchronized (passkeyLock) {
+      passkeyParameters = null;
+      passkeyParametersTime = 0;
+      passkeyParametersGeneration++;
+      passkeyParametersHandlers = null;
+    }
   }
 
   private boolean isOnline;
