@@ -18,6 +18,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.CancellationSignal
 import android.util.Base64
+import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.credentials.CreateCredentialResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
@@ -27,6 +28,7 @@ import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetPublicKeyCredentialOption
+import androidx.credentials.PendingGetCredentialRequest
 import androidx.credentials.PublicKeyCredential
 import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.exceptions.CreateCredentialException
@@ -35,9 +37,9 @@ import androidx.credentials.exceptions.CreateCredentialNoCreateOptionException
 import androidx.credentials.exceptions.CreateCredentialUnsupportedException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.GetCredentialInterruptedException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import androidx.credentials.pendingGetCredentialRequest
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import tgx.app.PasskeyCallback
@@ -97,54 +99,91 @@ fun getPasskey(
   onlyImmediatelyAvailable: Boolean,
   callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
 ): CancellationSignal? {
-  val request = try {
-    GetCredentialRequest.Builder()
-      .addCredentialOption(GetPublicKeyCredentialOption(publicKeyOptions(parameters)))
-      .setPreferImmediatelyAvailableCredentials(onlyImmediatelyAvailable)
-      .build()
+  val cancellationSignal = CancellationSignal()
+  try {
+    CredentialManager.create(activity).getCredentialAsync(
+      activity,
+      loginRequest(parameters, onlyImmediatelyAvailable),
+      cancellationSignal,
+      ContextCompat.getMainExecutor(activity),
+      object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+        override fun onResult(result: GetCredentialResponse) {
+          deliverPasskey(result, callback)
+        }
+
+        override fun onError(e: GetCredentialException) {
+          when (e) {
+            is GetCredentialCancellationException -> callback.onPasskeyCancelled()
+            is NoCredentialException,
+            is GetCredentialUnsupportedException -> callback.onPasskeyUnavailable()
+            else -> callback.onPasskeyError("${e.type}: ${e.errorMessage}")
+          }
+        }
+      }
+    )
   } catch (e: Exception) {
     callback.onPasskeyError(e.toString())
     return null
   }
-  val cancellationSignal = CancellationSignal()
-  CredentialManager.create(activity).getCredentialAsync(
-    activity,
-    request,
-    cancellationSignal,
-    ContextCompat.getMainExecutor(activity),
-    object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-      override fun onResult(result: GetCredentialResponse) {
-        val check = try {
-          val json = (result.credential as PublicKeyCredential).authenticationResponseJson
-          val credential = JSONObject(json)
-          val response = credential.getJSONObject("response")
-          TdApi.CheckAuthenticationPasskey(
-            credential.getString("id"),
-            String(decode(response.getString("clientDataJSON")), Charsets.UTF_8),
-            decode(response.getString("authenticatorData")),
-            decode(response.getString("signature")),
-            decode(response.getString("userHandle"))
-          )
-        } catch (e: Exception) {
-          callback.onPasskeyError(e.toString())
-          return
-        }
-        callback.onPasskey(check)
-      }
-
-      override fun onError(e: GetCredentialException) {
-        when (e) {
-          is GetCredentialCancellationException,
-          is GetCredentialInterruptedException -> callback.onPasskeyCancelled()
-          is NoCredentialException,
-          is GetCredentialUnsupportedException -> callback.onPasskeyUnavailable()
-          else -> callback.onPasskeyError("${e.type}: ${e.errorMessage}")
-        }
-      }
-    }
-  )
   return cancellationSignal
 }
+
+fun setPendingPasskey(
+  views: Array<View>,
+  parameters: String,
+  callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
+) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+    return
+  }
+  // Parameters that can't make a request fail the request of a tap, which says so
+  val request = try {
+    loginRequest(parameters, false)
+  } catch (e: Exception) {
+    return
+  }
+  val pendingRequest = PendingGetCredentialRequest(request) { result ->
+    deliverPasskey(result, callback)
+  }
+  for (view in views) {
+    view.pendingGetCredentialRequest = pendingRequest
+  }
+}
+
+private fun loginRequest(parameters: String, onlyImmediatelyAvailable: Boolean) =
+  GetCredentialRequest.Builder()
+    .addCredentialOption(GetPublicKeyCredentialOption(publicKeyOptions(parameters)))
+    .setPreferImmediatelyAvailableCredentials(onlyImmediatelyAvailable)
+    .build()
+
+private fun deliverPasskey(
+  result: GetCredentialResponse,
+  callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
+) {
+  val check = try {
+    val credential = result.credential
+    val json = (credential as? PublicKeyCredential)?.authenticationResponseJson
+      ?: credential.data.getString(BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON)
+      ?: error("${credential.type} without a response")
+    val root = JSONObject(json)
+    val response = root.getJSONObject("response")
+    TdApi.CheckAuthenticationPasskey(
+      root.getString("id"),
+      String(decode(response.getString("clientDataJSON")), Charsets.UTF_8),
+      decode(response.getString("authenticatorData")),
+      decode(response.getString("signature")),
+      decode(response.getString("userHandle"))
+    )
+  } catch (e: Exception) {
+    callback.onPasskeyError(e.toString())
+    return
+  }
+  callback.onPasskey(check)
+}
+
+// A response that androidx.credentials couldn't parse comes as CustomCredential with the same data
+private const val BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON =
+  "androidx.credentials.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON"
 
 fun userIdOfPasskey(check: TdApi.CheckAuthenticationPasskey): Long {
   // Telegram's user handle is "<dcId>:<userId>"

@@ -16,11 +16,13 @@ package org.thunderdog.challegram.ui;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -459,7 +461,8 @@ public class PhoneController extends EditBaseController<Void> implements Setting
           new AcceptFilter() {
             @Override
             protected boolean accept (char c) {
-              return (c >= '0' && c <= '9') || c == ' ' || c == '(' || c == ')' || c == '-';
+              return (c >= '0' && c <= '9') || c == ' ' || c == '(' || c == ')' || c == '-' ||
+                c == '+';
             }
           }
         });
@@ -709,6 +712,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
         Keyboard.show(numberView.getEditText());
       }
     } else if (inputId == R.id.login_phone) {
+      if (text.startsWith("+") && splitPhoneNumber(Strings.getNumber(text))) {
+        return;
+      }
       enteredPhoneNumber = text;
       if (!ignorePhoneChanges) {
         checkNumber(text);
@@ -717,6 +723,23 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       }
       showError(null);
     }
+  }
+
+  private boolean splitPhoneNumber (String digits) {
+    if (countries == null) {
+      return false;
+    }
+    for (int length = Math.min(4, digits.length() - 1); length > 0; length--) {
+      String callingCode = digits.substring(0, length);
+      for (TdApi.CountryInfo country : countries) {
+        if (ArrayUtils.contains(country.callingCodes, callingCode)) {
+          numberView.setText(digits.substring(length));
+          codeView.setText(callingCode);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private void checkNumber (String text) {
@@ -852,7 +875,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   }
 
   private void updateDoneState () {
-    setDoneVisible(hasValidNumber() && !inCountryMode && (mode != MODE_ADD_CONTACT || hasValidFirstName()));
+    setDoneVisible(isPasskeyProgress || (
+      hasValidNumber() && !inCountryMode && (mode != MODE_ADD_CONTACT || hasValidFirstName())
+    ));
   }
 
   private String lastSearchPrefix;
@@ -1091,17 +1116,23 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     if (!Passkeys.isSupported()) {
       return smsHint;
     }
-    SpannableStringBuilder hint = new SpannableStringBuilder(smsHint).append("\n\n");
-    int start = hint.length();
-    hint.append(Lang.getString(R.string.PasskeyLogin));
-    hint.setSpan(new NoUnderlineClickableSpan() {
-      @Override
-      public void onClick (@NonNull View widget) {
-        requestPasskey(true);
-      }
-    }, start, hint.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    return hint;
+    // The same object each time, so that a change of the fields doesn't update the row
+    if (passkeyHint == null) {
+      SpannableStringBuilder hint = new SpannableStringBuilder(smsHint).append("\n\n");
+      int start = hint.length();
+      hint.append(Lang.getString(R.string.PasskeyLogin));
+      hint.setSpan(new NoUnderlineClickableSpan() {
+        @Override
+        public void onClick (@NonNull View widget) {
+          requestPasskey(true);
+        }
+      }, start, hint.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      passkeyHint = hint;
+    }
+    return passkeyHint;
   }
+
+  private @Nullable CharSequence passkeyHint;
 
   // Logic stuff
 
@@ -1165,6 +1196,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     }
 
     showError(null);
+    cancelPasskeyRequest();
     setInProgress(true);
 
     final String phone = "+" + tdlibNumber;
@@ -1264,35 +1296,79 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     return true;
   }
 
+  private static final long PASSKEY_TIMEOUT_MS = 15_000;
+  private static final long PASSKEY_ANSWER_TIMEOUT_MS = 5_000;
+
   private @Nullable CancellationSignal passkeyRequest;
   private int passkeyRequestCount, passkeyRequestId;
-  private boolean isPasskeyRequestByUser;
+  private boolean isPasskeyRequestByUser, isPasskeyAsked, isPasskeySheetShown;
+  private boolean isPasskeyProgress;
+  private final Runnable passkeyTimeout = this::onPasskeyTimeout;
+
+  private void setPasskeyProgress (boolean inProgress) {
+    isPasskeyProgress = inProgress;
+    setInProgress(inProgress);
+    updateDoneState();
+  }
+
+  private boolean isUserPasskeyRequest () {
+    return passkeyRequestId != 0 && isPasskeyRequestByUser;
+  }
 
   private void requestPasskey (boolean byUser) {
     // A tap replaces the request made at the opening, which looks only at this phone
-    if (isInProgress() || (passkeyRequestId != 0 && (!byUser || isPasskeyRequestByUser))) {
+    if (isInProgress() || (passkeyRequestId != 0 && !byUser)) {
+      logPasskey(passkeyRequestId, byUser ? "tap ignored, in progress" : "already requested");
       return;
     }
     cancelPasskeyRequest();
     final int requestId = ++passkeyRequestCount;
     passkeyRequestId = requestId;
     isPasskeyRequestByUser = byUser;
+    isPasskeyAsked = isPasskeySheetShown = false;
+    logPasskey(requestId, byUser ? "tap" : "opening");
+    if (byUser) {
+      setPasskeyProgress(true);
+      UI.post(passkeyTimeout, PASSKEY_TIMEOUT_MS);
+    }
     TdApi.Function<TdApi.Text> function = new TdApi.GetAuthenticationPasskeyParameters();
     tdlib.send(function, (parameters, error) -> runOnUiThreadOptional(() -> {
+      if (parameters != null) {
+        Passkeys.setPendingPasskey(passkeyFields(), parameters.text, newPendingPasskeyCallback());
+      }
       if (passkeyRequestId != requestId) {
         return;
       }
       if (error != null) {
-        finishPasskeyRequest(requestId);
-        if (byUser) {
-          showError(TD.toErrorString(error));
-        }
+        failPasskeyRequest(requestId, TD.toErrorString(error), "parameters: " + error.message);
         return;
+      }
+      if (isAccountAdd && !byUser) {
+        // The system would offer the account that is already there
+        finishPasskeyRequest(requestId);
+        return;
+      }
+      logPasskey(requestId, "asking Credential Manager");
+      isPasskeyAsked = true;
+      if (byUser) {
+        UI.cancel(passkeyTimeout);
+        UI.post(passkeyTimeout, PASSKEY_TIMEOUT_MS);
       }
       PasskeyCallback<TdApi.CheckAuthenticationPasskey> callback =
         newPasskeyCallback(requestId, byUser);
       passkeyRequest = Passkeys.getPasskey(context, parameters.text, !byUser, callback);
     }));
+  }
+
+  private View[] passkeyFields () {
+    if (codeView == null || numberView == null) {
+      return new View[0];
+    }
+    return new View[] {codeView.getEditText(), numberView.getEditText()};
+  }
+
+  private void logPasskey (int requestId, String step) {
+    Log.i(Log.TAG_ACCOUNTS, "Passkey login #%d: %s", requestId, step);
   }
 
   private boolean finishPasskeyRequest (int requestId) {
@@ -1301,14 +1377,64 @@ public class PhoneController extends EditBaseController<Void> implements Setting
     }
     passkeyRequestId = 0;
     passkeyRequest = null;
+    if (isPasskeyRequestByUser) {
+      UI.cancel(passkeyTimeout);
+      setPasskeyProgress(false);
+    }
     return true;
   }
 
+  private void failPasskeyRequest (int requestId, CharSequence error, String details) {
+    boolean byUser = isPasskeyRequestByUser;
+    if (finishPasskeyRequest(requestId)) {
+      logPasskey(requestId, details);
+      if (byUser) {
+        showPasskeyError(error);
+      }
+    }
+  }
+
   private void cancelPasskeyRequest () {
+    if (isUserPasskeyRequest()) {
+      UI.cancel(passkeyTimeout);
+      setPasskeyProgress(false);
+    }
     passkeyRequestId = 0;
     if (passkeyRequest != null) {
       passkeyRequest.cancel();
       passkeyRequest = null;
+    }
+  }
+
+  private void onPasskeyTimeout () {
+    int requestId = passkeyRequestId;
+    if (requestId == 0 || !isPasskeyRequestByUser) {
+      return;
+    }
+    String stage = isPasskeyAsked ? "no answer of Credential Manager" : "no parameters";
+    CharSequence error = Lang.getString(
+      isPasskeyAsked ? R.string.PasskeyNoResponse : R.string.PasskeyLoginError
+    );
+    if (passkeyRequest != null) {
+      passkeyRequest.cancel();
+    }
+    failPasskeyRequest(requestId, error, "timeout, " + stage);
+  }
+
+  @Override
+  public void onActivityPause () {
+    super.onActivityPause();
+    if (passkeyRequestId != 0 && isPasskeyAsked) {
+      isPasskeySheetShown = true;
+      UI.cancel(passkeyTimeout);
+      logPasskey(passkeyRequestId, "sheet shown");
+    }
+  }
+
+  private void onPasskeySheetClosed () {
+    if (passkeyRequestId != 0 && isPasskeySheetShown && isPasskeyRequestByUser) {
+      logPasskey(passkeyRequestId, "sheet closed, waiting for the answer");
+      UI.post(passkeyTimeout, PASSKEY_ANSWER_TIMEOUT_MS);
     }
   }
 
@@ -1320,32 +1446,87 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       @Override
       public void onPasskey (TdApi.CheckAuthenticationPasskey request) {
         if (finishPasskeyRequest(requestId)) {
+          logPasskey(requestId, "passkey chosen");
           checkPasskey(request);
         }
       }
 
       @Override
       public void onPasskeyCancelled () {
-        finishPasskeyRequest(requestId);
+        failPasskeyRequest(requestId, Lang.getString(R.string.PasskeyLoginCancelled), "cancelled");
       }
 
       @Override
       public void onPasskeyUnavailable () {
-        if (finishPasskeyRequest(requestId) && byUser) {
-          showError(R.string.PasskeyNotFound);
-        }
+        failPasskeyRequest(requestId, Lang.getString(R.string.PasskeyNotFound), "no passkey");
       }
 
       @Override
       public void onPasskeyError (@NonNull String message) {
-        if (finishPasskeyRequest(requestId)) {
-          Log.w("Passkey login failed: %s", message);
-          if (byUser) {
-            showError(R.string.PasskeyLoginError);
-          }
-        }
+        failPasskeyRequest(requestId, Lang.getString(R.string.PasskeyLoginError), message);
       }
     };
+  }
+
+  private PasskeyCallback<TdApi.CheckAuthenticationPasskey> newPendingPasskeyCallback () {
+    return new PasskeyCallback<TdApi.CheckAuthenticationPasskey>() {
+      @Override
+      public void onPasskey (TdApi.CheckAuthenticationPasskey request) {
+        if (isInProgress() && !isUserPasskeyRequest()) {
+          logPasskey(0, "passkey chosen in the keyboard, ignored: in progress");
+          return;
+        }
+        logPasskey(passkeyRequestId, "passkey chosen in the keyboard");
+        cancelPasskeyRequest();
+        checkPasskey(request);
+      }
+
+      @Override
+      public void onPasskeyCancelled () { }
+
+      @Override
+      public void onPasskeyUnavailable () { }
+
+      @Override
+      public void onPasskeyError (@NonNull String message) {
+        logPasskey(0, "keyboard: " + message);
+        showPasskeyError(Lang.getString(R.string.PasskeyLoginError));
+      }
+    };
+  }
+
+  private void showPasskeyError (CharSequence error) {
+    int position = baseItems != null ? baseItems.indexOf(hintItem) : -1;
+    RecyclerView.LayoutManager manager =
+      recyclerView != null ? recyclerView.getLayoutManager() : null;
+    View hintView = position != -1 && manager != null ? manager.findViewByPosition(position) : null;
+    if (!(hintView instanceof TextView) || inCountryMode) {
+      showError(error);
+      return;
+    }
+    context().tooltipManager()
+      .builder(hintView)
+      .controller(this)
+      .locate(PhoneController::getLastLineBounds)
+      .icon(R.drawable.baseline_error_24)
+      .show(tdlib, error)
+      .hideDelayed();
+  }
+
+  private static void getLastLineBounds (View view, Rect outRect) {
+    Layout layout = ((TextView) view).getLayout();
+    if (layout == null || layout.getLineCount() == 0) {
+      outRect.set(0, 0, view.getWidth(), view.getHeight());
+      return;
+    }
+    int line = layout.getLineCount() - 1;
+    int left = view.getPaddingLeft(), top = view.getPaddingTop();
+    outRect.set(
+      left + (int) layout.getLineLeft(line),
+      top + layout.getLineTop(line),
+      left + (int) layout.getLineRight(line),
+      top + layout.getLineBottom(line)
+    );
   }
 
   private void checkPasskey (TdApi.CheckAuthenticationPasskey request) {
@@ -1364,18 +1545,29 @@ public class PhoneController extends EditBaseController<Void> implements Setting
       }
     }
     showError(null);
-    setInProgress(true);
+    setPasskeyProgress(true);
     tdlib.context().checkDeviceToken(0, tokenVerified -> {
       tdlib.checkConnectionParams();
       tdlib.awaitReadyOrWaitingForData(() ->
         tdlib.client().send(request, result -> runOnUiThreadOptional(() -> {
-          setInProgress(false);
+          setPasskeyProgress(false);
           if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) {
-            showError(TD.toErrorString(result));
+            logPasskey(0, "check: " + ((TdApi.Error) result).message);
+            showPasskeyError(TD.toErrorString(result));
+            refreshPendingPasskey();
           }
         }))
       );
     });
+  }
+
+  private void refreshPendingPasskey () {
+    TdApi.Function<TdApi.Text> function = new TdApi.GetAuthenticationPasskeyParameters();
+    tdlib.send(function, (parameters, error) -> runOnUiThreadOptional(() -> {
+      if (parameters != null) {
+        Passkeys.setPendingPasskey(passkeyFields(), parameters.text, newPendingPasskeyCallback());
+      }
+    }));
   }
 
   private static class HelpInfo {
@@ -1557,6 +1749,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   public void onActivityResume () {
     super.onActivityResume();
     showEmulatorPrompt();
+    onPasskeySheetClosed();
   }
 
   @Override
@@ -1585,7 +1778,7 @@ public class PhoneController extends EditBaseController<Void> implements Setting
         }
         if (UI.inTestMode()) {
           makeTestRequest();
-        } else if (!isAccountAdd && Passkeys.isSupported()) {
+        } else if (Passkeys.isSupported()) {
           requestPasskey(false);
         }
         if (Config.ENABLE_TEST_HOOKS) {

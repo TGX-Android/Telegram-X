@@ -16,6 +16,7 @@ package tgx.flavor
 
 import android.app.Activity
 import android.os.CancellationSignal
+import android.view.View
 import org.drinkless.tdlib.TdApi
 import tgx.app.PasskeyCallback
 
@@ -35,5 +36,11 @@ fun getPasskey(
   callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
 ): CancellationSignal? =
   null
+
+fun setPendingPasskey(
+  views: Array<View>,
+  parameters: String,
+  callback: PasskeyCallback<TdApi.CheckAuthenticationPasskey>
+) = Unit
 
 fun userIdOfPasskey(check: TdApi.CheckAuthenticationPasskey): Long = 0L

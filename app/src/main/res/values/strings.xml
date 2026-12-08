@@ -6106,6 +6106,8 @@
   <string name="PasskeysLimit">You can\'t add more than %1$s passkeys.</string>
   <string name="PasskeyLogin">Log in with a passkey</string>
   <string name="PasskeyNotFound">No passkey for Telegram was found.</string>
+  <string name="PasskeyLoginCancelled">No passkey was chosen.</string>
+  <string name="PasskeyNoResponse">Your password manager didn\'t respond. Please try again.</string>
   <string name="ReminderAddPasskey">Protect your account</string>
   <string name="ReminderAddPasskeyText">Log in with your face, fingerprint or screen lock</string>
   <string name="ReminderAddPasskeyDescription">Add a passkey to log in to Telegram with your face, fingerprint or screen lock instead of a code.</string>
