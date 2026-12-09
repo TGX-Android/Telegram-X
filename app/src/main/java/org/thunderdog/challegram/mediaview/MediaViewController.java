@@ -181,6 +181,7 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.util.ClickHelper;
 import me.vkryl.android.util.InvalidateContentProvider;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.ArrayUtils;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.ColorUtils;
@@ -1496,6 +1497,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void updateVideoState (boolean animated) {
     MediaItem item = stack.getCurrent();
     setVideoVisible(item.isVideo(), Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE || item.isLoaded(), item.getVideoDuration(true, TimeUnit.MILLISECONDS), TimeUnit.MILLISECONDS, animated);
+    // region @MadeByLLM("gemini")
+    if (videoSliderView != null) {
+      videoSliderView.setShowSpeedButton(item.isVideo() && !item.isGifType() && item.canSeekVideo() && !needTrim());
+    }
+    // endregion
     if (mode == MODE_GALLERY) {
       boolean isVideo = item.isVideo();
       if (isVideo) {
@@ -1556,6 +1562,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public void onMediaChanged (int index, int estimatedTotalSize, MediaItem currentItem, boolean itemCountChanged) {
     context().checkDisallowScreenshots();
+    // region @MadeByLLM("gemini")
+    if (!itemCountChanged) {
+      resetPlaybackSpeed();
+    }
+    // endregion
     switch (mode) {
       case MODE_GALLERY: {
         checkView.setChecked(selectDelegate != null && selectDelegate.isMediaItemSelected(index, currentItem));
@@ -2047,6 +2058,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (isVisible) {
         context().removeHideNavigationView(this);
       } else {
+        // region @MadeByLLM("gemini")
+        if (videoSpeedMenuView != null) {
+          videoSpeedMenuView.hide(true);
+        }
+        // endregion
         context().addHideNavigationView(this);
       }
       return true;
@@ -2124,6 +2140,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     updateSliderAlpha();
     updateThumbsAlpha();
     updateBottomSpaceAlpha();
+    updateVideoFeedbackTopOffset(); // @MadeByLLM("gemini")
   }
 
   private void onMediaStackChanged (boolean itemCountChanged) {
@@ -2671,6 +2688,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
       if (in) {
         // remember in onFactorChangeFinished
+        // region @MadeByLLM("gemini")
+        mediaView.endTemporaryFastForward();
+        if (videoSpeedMenuView != null) {
+          videoSpeedMenuView.hide(false);
+        }
+        if (videoSeekPreviewLoader != null) {
+          videoSeekPreviewLoader.cancelAndReleaseRetriever();
+        }
+        if (videoFeedbackOverlayView != null) {
+          videoFeedbackOverlayView.reset();
+        }
+        // endregion
         context().pretendYouDontKnowThisWindow(popupView);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
           mediaView.invalidateOutline();
@@ -3258,6 +3287,159 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private InputView inputView;
   private ImageView captionEmojiButton, captionDoneButton;
   private @Nullable VideoControlView videoSliderView;
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  private @Nullable VideoFeedbackOverlayView videoFeedbackOverlayView;
+  @MadeByLLM("gemini")
+  private @Nullable VideoSpeedMenuView videoSpeedMenuView;
+  @MadeByLLM("gemini")
+  private @Nullable VideoSeekPreviewLoader videoSeekPreviewLoader;
+  @MadeByLLM("gemini")
+  private float currentPlaybackSpeed = 1f;
+
+  @MadeByLLM("gemini")
+  private void applyPlaybackSpeed (float speed) {
+    if (speed <= 0f) {
+      speed = 1f;
+    }
+    this.currentPlaybackSpeed = speed;
+    if (mediaView != null) {
+      mediaView.setPlaybackSpeed(speed);
+    }
+    if (videoSliderView != null) {
+      videoSliderView.setPlaybackSpeed(speed);
+    }
+    if (videoSpeedMenuView != null) {
+      videoSpeedMenuView.setSelectedSpeed(speed);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  private int getVideoControlsBottomOffset () {
+    int offset = Screen.dp(56f);
+    if (useEdgeToEdge()) {
+      offset += bottomInnerMargin;
+    }
+    if (thumbsFactor > 0f) {
+      int thumbsDistance = Screen.dp(THUMBS_PADDING) * 2 + Screen.dp(THUMBS_HEIGHT);
+      offset += Math.round(thumbsDistance * thumbsFactor);
+    }
+    return offset;
+  }
+
+  @MadeByLLM("gemini")
+  private void togglePlaybackSpeedMenu () {
+    if (videoSpeedMenuView != null) {
+      videoSpeedMenuView.toggle(currentPlaybackSpeed, getVideoControlsBottomOffset());
+    }
+  }
+
+  @MadeByLLM("gemini")
+  private void resetPlaybackSpeed () {
+    if (mediaView != null) {
+      mediaView.endTemporaryFastForward();
+    }
+    if (videoSpeedMenuView != null) {
+      videoSpeedMenuView.hide(false);
+    }
+    if (videoSeekPreviewLoader != null) {
+      videoSeekPreviewLoader.cancelAndReleaseRetriever();
+    }
+    if (videoFeedbackOverlayView != null) {
+      videoFeedbackOverlayView.reset();
+    }
+    applyPlaybackSpeed(1f);
+  }
+
+  @MadeByLLM("gemini")
+  private @Nullable String resolveCurrentVideoFilePath () {
+    MediaItem item = stack != null ? stack.getCurrent() : null;
+    if (item == null || !item.isVideo()) {
+      return null;
+    }
+    if (item.getType() == MediaItem.TYPE_GALLERY_VIDEO && item.getSourceGalleryFile() != null) {
+      return item.getSourceGalleryFile().getFilePath();
+    }
+    TdApi.File targetFile = item.getTargetFile();
+    if (targetFile != null && targetFile.local != null && !StringUtils.isEmpty(targetFile.local.path)) {
+      return targetFile.local.path;
+    }
+    return null;
+  }
+
+  @MadeByLLM("gemini")
+  private void updateVideoSeekPreview (SliderView view, float factor) {
+    if (videoFeedbackOverlayView == null || videoSliderView == null || stack == null) {
+      return;
+    }
+    MediaItem item = stack.getCurrent();
+    if (item == null || !item.isVideo() || item.isGifType()) {
+      return;
+    }
+    float clamped = MathUtils.clamp(factor);
+    long totalMs = videoSliderView.getTotalDurationMs();
+    if (totalMs <= 0) {
+      totalMs = item.getVideoDuration(true, TimeUnit.MILLISECONDS);
+    }
+    long targetMs = totalMs > 0 ? Math.round((double) totalMs * (double) clamped) : 0L;
+    videoSliderView.updateSeek(targetMs, totalMs, clamped);
+
+    float anchorX = videoSliderView.getSliderThumbCenterX();
+    videoFeedbackOverlayView.showSeekPreview(
+      anchorX,
+      getVideoControlsBottomOffset(),
+      targetMs,
+      totalMs,
+      item.getWidth(),
+      item.getHeight()
+    );
+
+    if (videoSeekPreviewLoader == null) {
+      videoSeekPreviewLoader = new VideoSeekPreviewLoader(bitmap -> {
+        if (videoFeedbackOverlayView != null) {
+          videoFeedbackOverlayView.setSeekPreviewBitmap(bitmap);
+        } else if (bitmap != null && !bitmap.isRecycled()) {
+          bitmap.recycle();
+        }
+      });
+    }
+    videoSeekPreviewLoader.requestFrame(resolveCurrentVideoFilePath(), targetMs);
+  }
+
+  @MadeByLLM("gemini")
+  private void updateVideoFeedbackTopOffset () {
+    if (videoFeedbackOverlayView != null) {
+      int topOffset = headerView != null
+        ? Math.round(headerView.getSize() * headerVisible.getFloatValue() * (1f - pipFactor))
+        : 0;
+      videoFeedbackOverlayView.setTopInsetOffset(topOffset);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public boolean allowVideoPlaybackGestures () {
+    return mode != MODE_SECRET
+      && !inPictureInPicture
+      && !inSlideMode
+      && !inCaption
+      && currentSection == SECTION_CAPTION
+      && !inForceEditMode()
+      && (videoSpeedMenuView == null || !videoSpeedMenuView.isMenuShown());
+  }
+
+  @MadeByLLM("gemini")
+  public void onVideoTemporarySpeedChanged (boolean active, float speed) {
+    if (videoFeedbackOverlayView != null) {
+      updateVideoFeedbackTopOffset();
+      videoFeedbackOverlayView.setTemporarySpeedVisible(active, speed);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public void onVideoDoubleTapSeek (boolean forward, int totalSeconds, float x, float y) {
+    if (videoFeedbackOverlayView != null) {
+      videoFeedbackOverlayView.showSeekFeedback(forward, totalSeconds, x, y);
+    }
+  }
 
   private SecretTimerView secretView;
 
@@ -3297,6 +3479,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    // region @MadeByLLM("gemini")
+    if (videoSpeedMenuView != null && videoSpeedMenuView.isMenuShown()) {
+      if (commit) {
+        videoSpeedMenuView.hide(true);
+      }
+      return true;
+    }
+    // endregion
     if (inSlideMode || (slideAnimator != null && slideAnimator.isAnimating())) {
       return true;
     }
@@ -5194,6 +5384,17 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
+        // region @MadeByLLM("gemini")
+        if (videoSpeedMenuView != null) {
+          videoSpeedMenuView.hide(false);
+        }
+        if (videoSeekPreviewLoader != null) {
+          videoSeekPreviewLoader.cancelAndReleaseRetriever();
+        }
+        if (videoFeedbackOverlayView != null) {
+          videoFeedbackOverlayView.reset();
+        }
+        // endregion
         mediaView.onMediaActivityPause();
         MediaItem item = stack.getCurrent();
         if (item != null && item.isViewOnce()) {
@@ -5406,6 +5607,25 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     mediaView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     contentView.addView(mediaView);
 
+    // region @MadeByLLM("gemini")
+    if (mode != MODE_SECRET) {
+      videoFeedbackOverlayView = new VideoFeedbackOverlayView(context);
+      videoFeedbackOverlayView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
+        // Must sit above mediaView (2dp) and headerView/bottomWrap (3dp).
+        videoFeedbackOverlayView.setElevation(Screen.dp(4f));
+      }
+      contentView.addView(videoFeedbackOverlayView);
+
+      videoSpeedMenuView = new VideoSpeedMenuView(context, this::applyPlaybackSpeed);
+      videoSpeedMenuView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
+        videoSpeedMenuView.setElevation(Screen.dp(5f));
+      }
+      contentView.addView(videoSpeedMenuView);
+    }
+    // endregion
+
     if (needHeader()) {
       headerCell = new DoubleHeaderView(context);
       headerCell.setThemedTextColor(this);
@@ -5577,6 +5797,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             c.performClick(v);
           }
         });
+        // region @MadeByLLM("gemini")
+        videoSliderView.setOnSpeedClick(v -> togglePlaybackSpeedMenu());
+        videoSliderView.setOnSpeedLongClick(v -> {
+          if (videoSpeedMenuView != null) {
+            videoSpeedMenuView.hide(true);
+          }
+          applyPlaybackSpeed(1f);
+          return true;
+        });
+        // endregion
         videoSliderView.setSliderListener(this);
         videoSliderView.setInnerAlpha(0f);
         videoSliderView.setAlpha(0f);
@@ -5747,6 +5977,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public void destroy () {
     super.destroy();
+    // region @MadeByLLM("gemini")
+    if (videoSpeedMenuView != null) {
+      videoSpeedMenuView.hide(false);
+    }
+    if (videoSeekPreviewLoader != null) {
+      videoSeekPreviewLoader.destroy();
+      videoSeekPreviewLoader = null;
+    }
+    if (videoFeedbackOverlayView != null) {
+      videoFeedbackOverlayView.reset();
+    }
+    // endregion
     MediaItem current = stack.getCurrent();
     if (current != null && current.isViewOnce()) {
       current.viewContent(true);
@@ -5795,15 +6037,29 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public void onSetStateChanged (SliderView view, boolean isSetting) {
     if (isSetting) {
+      // region @MadeByLLM("gemini")
+      if (videoSpeedMenuView != null) {
+        videoSpeedMenuView.hide(true);
+      }
+      // endregion
       mediaView.pauseIfPlaying();
+      updateVideoSeekPreview(view, view.getValue()); // @MadeByLLM("gemini")
     } else {
+      // region @MadeByLLM("gemini")
+      if (videoSeekPreviewLoader != null) {
+        videoSeekPreviewLoader.cancelAndReleaseRetriever();
+      }
+      if (videoFeedbackOverlayView != null) {
+        videoFeedbackOverlayView.hideSeekPreview();
+      }
+      // endregion
       mediaView.resumeIfNeeded(view.getValue());
     }
   }
 
   @Override
   public void onValueChanged (SliderView view, float factor) {
-    // TODO? mediaView.setSeekProgress(factor);
+    updateVideoSeekPreview(view, factor); // @MadeByLLM("gemini")
   }
 
   @Override
@@ -9521,6 +9777,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         c.performClick(v);
       }
     });
+    // region @MadeByLLM("gemini")
+    videoSliderView.setOnSpeedClick(v -> togglePlaybackSpeedMenu());
+    videoSliderView.setOnSpeedLongClick(v -> {
+      if (videoSpeedMenuView != null) {
+        videoSpeedMenuView.hide(true);
+      }
+      applyPlaybackSpeed(1f);
+      return true;
+    });
+    // endregion
     videoSliderView.setInnerAlpha(0f);
     videoSliderView.setTranslationY(Screen.dp(56f));
     videoSliderView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

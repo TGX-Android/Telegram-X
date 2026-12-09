@@ -32,6 +32,7 @@ import org.thunderdog.challegram.tool.Screen;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 
 public class MediaView extends FrameLayoutFix {
   public static final int DIRECTION_AUTO = 0;
@@ -125,6 +126,47 @@ public class MediaView extends FrameLayoutFix {
   public void onMediaClick (float x, float y) {
     if (boundController != null) {
       boundController.onMediaItemClick(this, x, y);
+    }
+  }
+
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  public boolean canVideoPlaybackGestures (MediaCellView cellView) {
+    return baseCell == cellView && factor == 0f && (boundController == null || boundController.allowVideoPlaybackGestures());
+  }
+
+  @MadeByLLM("gemini")
+  public void onVideoTemporarySpeedChanged (boolean active, float speed) {
+    if (boundController != null) {
+      boundController.onVideoTemporarySpeedChanged(active, speed);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public void onVideoDoubleTapSeek (boolean forward, int totalSeconds, float x, float y) {
+    if (boundController != null) {
+      boundController.onVideoDoubleTapSeek(forward, totalSeconds, x, y);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public void setPlaybackSpeed (float speed) {
+    if (baseCell != null) {
+      baseCell.setPlaybackSpeed(speed);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public float getPlaybackSpeed () {
+    return baseCell != null ? baseCell.getPlaybackSpeed() : 1f;
+  }
+
+  @MadeByLLM("gemini")
+  public void endTemporaryFastForward () {
+    if (baseCell != null) {
+      baseCell.endTemporaryFastForward();
+    }
+    if (previewCell != null) {
+      previewCell.endTemporaryFastForward();
     }
   }
 
@@ -357,6 +399,11 @@ public class MediaView extends FrameLayoutFix {
 
   public void translate (float factor) { // 0f normal, -1f - left preview is showing, 1f - right preview is showing
     if (this.factor != factor) {
+      // region @MadeByLLM("gemini")
+      if (factor != 0f) {
+        endTemporaryFastForward();
+      }
+      // endregion
       switchPhoto(factor, this.factor);
       setFactorImpl(factor);
       translateCells();

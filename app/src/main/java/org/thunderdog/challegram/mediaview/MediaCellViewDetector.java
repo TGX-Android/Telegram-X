@@ -33,6 +33,7 @@ import org.thunderdog.challegram.tool.UI;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.ViewUtils;
 import me.vkryl.android.animator.FactorAnimator;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.lambda.CancellableRunnable;
 
 public class MediaCellViewDetector implements FactorAnimator.Target {
@@ -42,6 +43,24 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
     void onZoom ();
     void onClick (float x, float y);
     boolean canDoubleTap(float x, float y);
+    @MadeByLLM(value = "gemini", id = "video-player-controls")
+    default boolean onDoubleTap (float x, float y) {
+      return false;
+    }
+    @MadeByLLM("gemini")
+    default boolean onTapDuringRepeatWindow (float x, float y) {
+      return false;
+    }
+    @MadeByLLM("gemini")
+    default boolean canLongPress (float x, float y) {
+      return false;
+    }
+    @MadeByLLM("gemini")
+    default boolean onLongPressStart (float x, float y) {
+      return false;
+    }
+    @MadeByLLM("gemini")
+    default void onLongPressEnd () { }
 
     boolean canMoveZoomedView ();
 
@@ -66,10 +85,59 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
   private boolean listenClick;
   private float downStartX, downStartY;
 
+  @MadeByLLM("gemini")
+  private static final long LONG_PRESS_DELAY = 300L;
+  @MadeByLLM("gemini")
+  private boolean inLongPress;
+  @MadeByLLM("gemini")
+  private CancellableRunnable longPressRunnable;
+
+  @MadeByLLM("gemini")
+  private void cancelLongPress () {
+    if (longPressRunnable != null) {
+      longPressRunnable.cancel();
+      longPressRunnable = null;
+    }
+  }
+
+  @MadeByLLM("gemini")
+  private void endLongPressIfNeeded () {
+    if (inLongPress) {
+      inLongPress = false;
+      callback.onLongPressEnd();
+    }
+  }
+
+  @MadeByLLM("gemini")
+  private void scheduleLongPress (float x, float y) {
+    cancelLongPress();
+    UI.post(longPressRunnable = new CancellableRunnable() {
+      @Override
+      public void act () {
+        longPressRunnable = null;
+        if (!listenClick || inLongPress || state == STATE_ZOOMING) {
+          return;
+        }
+        if (callback.onLongPressStart(x, y)) {
+          inLongPress = true;
+          listenClick = false;
+          cancelClick();
+          lastClickTime = 0;
+        }
+      }
+    }, LONG_PRESS_DELAY);
+  }
+
   public boolean onTouchEvent (MotionEvent e) {
     int action = e.getActionMasked();
 
     int pointerCount = e.getPointerCount();
+    // region @MadeByLLM("gemini")
+    if (pointerCount != 1) {
+      cancelLongPress();
+      endLongPressIfNeeded();
+    }
+    // endregion
     setState(e, pointerCount == 2 ? STATE_ZOOMING : pointerCount == 1 && zoom > 1f && (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL && callback.canMoveZoomedView()) ? STATE_MOVING : STATE_NONE);
 
     if (pointerCount != 1 && listenClick) {
@@ -81,13 +149,30 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
         listenClick = pointerCount == 1;
         downStartX = e.getX();
         downStartY = e.getY();
+        // region @MadeByLLM("gemini")
+        if (listenClick && callback.canLongPress(downStartX, downStartY)) {
+          scheduleLongPress(downStartX, downStartY);
+        } else {
+          cancelLongPress();
+        }
+        // endregion
         break;
       }
       case MotionEvent.ACTION_CANCEL: {
         listenClick = false;
+        cancelLongPress(); // @MadeByLLM("gemini")
+        endLongPressIfNeeded(); // @MadeByLLM("gemini")
         break;
       }
       case MotionEvent.ACTION_UP: {
+        // region @MadeByLLM("gemini")
+        cancelLongPress();
+        if (inLongPress) {
+          listenClick = false;
+          endLongPressIfNeeded();
+          break;
+        }
+        // endregion
         if (listenClick) {
           onClick(e.getX(), e.getY());
         }
@@ -96,13 +181,14 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
       case MotionEvent.ACTION_MOVE: {
         if (listenClick && Math.max(Math.abs(e.getX() - downStartX), Math.abs(e.getY() - downStartY)) > Screen.getTouchSlopBig()) {
           listenClick = false;
+          cancelLongPress(); // @MadeByLLM("gemini")
           if (state == STATE_MOVING) {
             onMoveStart(e);
           }
         }
         switch (state) {
           case STATE_MOVING: {
-            if (!listenClick) {
+            if (!listenClick && !inLongPress) { // @MadeByLLM("gemini")
               onMoveEvent(e);
             }
             break;
@@ -134,13 +220,24 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
 
   private void onClick (float x, float y) {
     cancelClick();
+    // region @MadeByLLM("gemini")
+    if (callback.onTapDuringRepeatWindow(x, y)) {
+      lastClickTime = 0;
+      return;
+    }
+    // endregion
     if (!callback.canDoubleTap(x, y)) {
       callback.onClick(x, y);
       return;
     }
     long now = SystemClock.uptimeMillis();
     if (now - lastClickTime <= DOUBLE_TAP_DELAY) {
-      performDoubleTap(x, y);
+      // region @MadeByLLM("gemini")
+      lastClickTime = 0;
+      if (!callback.onDoubleTap(x, y)) {
+        performDoubleTap(x, y);
+      }
+      // endregion
       return;
     }
 
@@ -173,6 +270,12 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
   }
 
   public void reset () {
+    // region @MadeByLLM("gemini")
+    cancelClick();
+    cancelLongPress();
+    endLongPressIfNeeded();
+    lastClickTime = 0;
+    // endregion
     forcePosition(1f, 0f, 0f);
     setState(null, STATE_NONE);
   }

@@ -25,6 +25,7 @@ import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Build;
 import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -82,6 +83,7 @@ import java.util.List;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
@@ -716,6 +718,8 @@ public class MediaCellView extends ViewGroup implements
   }
 
   public void onCellActivityPause () {
+    endTemporaryFastForward(); // @MadeByLLM("gemini")
+    resetDoubleTapSeek(); // @MadeByLLM("gemini")
     if (playerView != null) {
       playerView.detach();
     }
@@ -1589,6 +1593,7 @@ public class MediaCellView extends ViewGroup implements
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL:
         interceptAnyEvents = false;
+        endTemporaryFastForward(); // @MadeByLLM("gemini")
         break;
     }
     return res;
@@ -1620,8 +1625,114 @@ public class MediaCellView extends ViewGroup implements
     return getParent() != null && ((MediaView) getParent()).canMoveZoomedView(this);
   }
 
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  private static final long DOUBLE_TAP_SEEK_STEP_MS = 10_000L;
+  @MadeByLLM("gemini")
+  private static final long DOUBLE_TAP_REPEAT_TIMEOUT_MS = 750L;
+  @MadeByLLM("gemini")
+  private static final float DOUBLE_TAP_SIDE_ZONE_RATIO = 0.35f;
+
+  @MadeByLLM("gemini")
+  private int doubleTapSeekDirection;
+  @MadeByLLM("gemini")
+  private int doubleTapSeekSeconds;
+  @MadeByLLM("gemini")
+  private CancellableRunnable doubleTapSeekResetRunnable;
+  @MadeByLLM("gemini")
+  private boolean inTemporaryFastForward;
+
+  @MadeByLLM("gemini")
+  private boolean canHandleVideoGesture () {
+    if (!(getParent() instanceof MediaView)) {
+      return false;
+    }
+    MediaView parent = (MediaView) getParent();
+    return canTouch(false)
+      && parent.canVideoPlaybackGestures(this)
+      && media != null
+      && media.isVideo()
+      && !media.isGifType()
+      && media.canSeekVideo()
+      && playerView != null
+      && factor == 0f
+      && !forceTouchMode;
+  }
+
+  @MadeByLLM("gemini")
+  private int getDoubleTapSeekDirection (float x) {
+    int width = getMeasuredWidth();
+    if (width <= 0) {
+      return 0;
+    }
+    if (x < width * DOUBLE_TAP_SIDE_ZONE_RATIO) {
+      return -1;
+    }
+    if (x > width * (1f - DOUBLE_TAP_SIDE_ZONE_RATIO)) {
+      return 1;
+    }
+    return 0;
+  }
+
+  @MadeByLLM("gemini")
+  private void resetDoubleTapSeek () {
+    if (doubleTapSeekResetRunnable != null) {
+      doubleTapSeekResetRunnable.cancel();
+      doubleTapSeekResetRunnable = null;
+    }
+    doubleTapSeekDirection = 0;
+    doubleTapSeekSeconds = 0;
+  }
+
+  @MadeByLLM("gemini")
+  private boolean performVideoSeekStep (int direction, float x, float y) {
+    if (playerView == null || direction == 0) {
+      return false;
+    }
+    if (!playerView.seekBy(direction * DOUBLE_TAP_SEEK_STEP_MS)) {
+      return false;
+    }
+    if (doubleTapSeekDirection == direction) {
+      doubleTapSeekSeconds += direction * 10;
+    } else {
+      doubleTapSeekDirection = direction;
+      doubleTapSeekSeconds = direction * 10;
+    }
+    if (doubleTapSeekResetRunnable != null) {
+      doubleTapSeekResetRunnable.cancel();
+    }
+    UI.post(doubleTapSeekResetRunnable = new CancellableRunnable() {
+      @Override
+      public void act () {
+        doubleTapSeekResetRunnable = null;
+        doubleTapSeekDirection = 0;
+        doubleTapSeekSeconds = 0;
+      }
+    }, DOUBLE_TAP_REPEAT_TIMEOUT_MS);
+    if (getParent() instanceof MediaView) {
+      ((MediaView) getParent()).onVideoDoubleTapSeek(direction > 0, doubleTapSeekSeconds, x, y);
+    }
+    return true;
+  }
+
+  @MadeByLLM("gemini")
+  public void endTemporaryFastForward () {
+    if (inTemporaryFastForward) {
+      inTemporaryFastForward = false;
+      float restoredSpeed = playerView != null ? playerView.setTemporaryFastForward(false) : pendingPlaybackSpeed;
+      if (getParent() instanceof MediaView) {
+        getParent().requestDisallowInterceptTouchEvent(false);
+        ((MediaView) getParent()).onVideoTemporarySpeedChanged(false, restoredSpeed);
+      }
+    }
+  }
+
   @Override
   public boolean canDoubleTap (float x, float y) {
+    // region @MadeByLLM("gemini")
+    if (canHandleVideoGesture() && getDoubleTapSeekDirection(x) != 0) {
+      return true;
+    }
+    // endregion
     if (!((MediaView) getParent()).canDoubleTapZoom()) {
       return false;
     }
@@ -1635,6 +1746,63 @@ public class MediaCellView extends ViewGroup implements
       return true;
     }
     return false;
+  }
+
+  @Override
+  @MadeByLLM("gemini")
+  public boolean onTapDuringRepeatWindow (float x, float y) {
+    if (doubleTapSeekDirection != 0 && canHandleVideoGesture()) {
+      int direction = getDoubleTapSeekDirection(x);
+      if (direction != 0) {
+        return performVideoSeekStep(direction, x, y);
+      }
+      resetDoubleTapSeek();
+    }
+    return false;
+  }
+
+  @Override
+  @MadeByLLM("gemini")
+  public boolean onDoubleTap (float x, float y) {
+    if (canHandleVideoGesture()) {
+      int direction = getDoubleTapSeekDirection(x);
+      if (direction != 0) {
+        return performVideoSeekStep(direction, x, y);
+      }
+    }
+    return false;
+  }
+
+  @Override
+  @MadeByLLM("gemini")
+  public boolean canLongPress (float x, float y) {
+    return canHandleVideoGesture() && isPlaying;
+  }
+
+  @Override
+  @MadeByLLM("gemini")
+  public boolean onLongPressStart (float x, float y) {
+    if (!canHandleVideoGesture() || !isPlaying || playerView == null) {
+      return false;
+    }
+    resetDoubleTapSeek();
+    inTemporaryFastForward = true;
+    float effectiveSpeed = playerView.setTemporaryFastForward(true);
+    if (getParent() != null) {
+      getParent().requestDisallowInterceptTouchEvent(true);
+    }
+    interceptAnyEvents = true;
+    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    if (getParent() instanceof MediaView) {
+      ((MediaView) getParent()).onVideoTemporarySpeedChanged(true, effectiveSpeed);
+    }
+    return true;
+  }
+
+  @Override
+  @MadeByLLM("gemini")
+  public void onLongPressEnd () {
+    endTemporaryFastForward();
   }
 
   private boolean interceptAnyEvents;
@@ -1976,6 +2144,7 @@ public class MediaCellView extends ViewGroup implements
         prepareVideo(media != null && media.getSourceGalleryFile() != null);
         if (playerView != null) {
           playerView.setVideo(media);
+          playerView.setPlaybackSpeed(pendingPlaybackSpeed); // @MadeByLLM("gemini")
         }
         if (callback != null) {
           callback.onPlayStarted(media, isPlaying);
@@ -1998,7 +2167,15 @@ public class MediaCellView extends ViewGroup implements
 
   private boolean hideStaticView;
 
+  @MadeByLLM("gemini")
+  private float pendingPlaybackSpeed = 1f;
+
   private void resetVideoState () {
+    // region @MadeByLLM("gemini")
+    endTemporaryFastForward();
+    resetDoubleTapSeek();
+    pendingPlaybackSpeed = 1f;
+    // endregion
     setHideStaticView(false, false);
     updateCanSeek();
     isPlaying = false;
@@ -2019,6 +2196,11 @@ public class MediaCellView extends ViewGroup implements
   public void onPlayPause (boolean isPlaying) {
     if (this.isPlaying != isPlaying) {
       this.isPlaying = isPlaying;
+      // region @MadeByLLM("gemini")
+      if (!isPlaying) {
+        endTemporaryFastForward();
+      }
+      // endregion
       invalidateImageComponents();
       if (callback != null) {
         callback.onPlayPause(media, isPlaying);
@@ -2141,6 +2323,22 @@ public class MediaCellView extends ViewGroup implements
     if (playerView != null) {
       playerView.setSeekProgress(progress);
     }
+  }
+
+  @MadeByLLM("gemini")
+  public void setPlaybackSpeed (float speed) {
+    if (speed <= 0f) {
+      speed = 1f;
+    }
+    this.pendingPlaybackSpeed = speed;
+    if (playerView != null) {
+      playerView.setPlaybackSpeed(speed);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public float getPlaybackSpeed () {
+    return playerView != null ? playerView.getPlaybackSpeed() : pendingPlaybackSpeed;
   }
 
   private void setCanSeek (boolean canSeek) {
