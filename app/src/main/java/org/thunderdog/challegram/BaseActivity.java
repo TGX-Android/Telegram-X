@@ -65,6 +65,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.collection.SparseArrayCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.recyclerview.widget.RecyclerView;
@@ -154,6 +155,7 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.DeviceUtils;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
@@ -864,10 +866,12 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public final boolean onKeyUp (int keyCode, KeyEvent event) {
     if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !backKeyDownReceived) {
-        getOnBackPressedDispatcher().onBackPressed();
+      // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+      if (!backKeyDownReceived && !event.isCanceled()) {
+        performBackPress(false);
         return true;
       }
+      // endregion
       backKeyDownReceived = false;
     }
     if (silenceRingingByVolumeKey(event)) {
@@ -1198,6 +1202,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
     checkAutoNightMode();
     setGestureNavigationEnabled(Screen.isGesturalNavigationEnabled(getResources()));
+    notifyBackPressAvailabilityChanged(); // @MadeByLLM("gemini")
     Intents.revokeFileReadPermissions();
     enableFocus();
     if (timeFilter == null) {
@@ -1324,6 +1329,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         forgottenWindows.valueAt(i).onActivityDestroy();
       }
     }
+    unregisterPopupBackInvokedCallback(); // @MadeByLLM("gemini")
     checkAutoNightMode();
     UI.clearContext(this);
     TdlibManager.instance().player().removeTrackChangeListener(this);
@@ -1521,6 +1527,72 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   private @BackPressMode int backPressMode = BackPressMode.SYSTEM_ACTION_REQUIRED;
 
+  @MadeByLLM(value = "gemini", id = "media-back-gesture-fix")
+  private @Nullable Object popupBackInvokedCallback;
+
+  @MadeByLLM("gemini")
+  private boolean hasActivePopupWindow () {
+    if (isPasscodeShowing) {
+      return false;
+    }
+    for (int i = windows.size() - 1; i >= 0; i--) {
+      PopupLayout window = windows.get(i);
+      if (window.isBoundWindowShowing() && !window.isWindowHidden()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @MadeByLLM("gemini")
+  private void updatePopupBackInvokedCallback () {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      if (hasActivePopupWindow()) {
+        registerPopupBackInvokedCallbackApi33();
+      } else {
+        unregisterPopupBackInvokedCallbackApi33();
+      }
+    }
+  }
+
+  @MadeByLLM("gemini")
+  private void unregisterPopupBackInvokedCallback () {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      unregisterPopupBackInvokedCallbackApi33();
+    }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  @MadeByLLM("gemini")
+  private void registerPopupBackInvokedCallbackApi33 () {
+    if (popupBackInvokedCallback != null) {
+      return;
+    }
+    // Register with PRIORITY_OVERLAY while a popup is active so Android 13+
+    // predictive back dispatch cannot drop gestures before reaching the popup.
+    android.window.OnBackInvokedCallback callback = () -> performBackPress(false);
+    try {
+      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+        android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+        callback
+      );
+      popupBackInvokedCallback = callback;
+    } catch (Throwable ignored) { }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  @MadeByLLM("gemini")
+  private void unregisterPopupBackInvokedCallbackApi33 () {
+    if (popupBackInvokedCallback != null) {
+      try {
+        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+          (android.window.OnBackInvokedCallback) popupBackInvokedCallback
+        );
+      } catch (Throwable ignored) { }
+      popupBackInvokedCallback = null;
+    }
+  }
+
   public void notifyBackPressAvailabilityChanged () {
     @BackPressMode int backPressMode = handleOnBackPress(false, false);
     this.backPressMode = backPressMode;
@@ -1528,6 +1600,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (backPressedCallback.isEnabled() != isEnabled) {
       backPressedCallback.setEnabled(isEnabled);
     }
+    updatePopupBackInvokedCallback(); // @MadeByLLM("gemini")
   }
 
   public void performBackPress (boolean fromTop) {
@@ -2612,7 +2685,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     final int size = windows.size();
     for (int i = size - 1; i >= 0; i--) {
       PopupLayout window = windows.get(i);
-      if (window.isBoundWindowShowing()) {
+      if (window.isBoundWindowShowing() && !window.isWindowHidden()) { // @MadeByLLM("gemini")
         if (byKeyPress && window.canHideKeyboard()) {
           return commit || window.hideSoftwareKeyboard();
         }
