@@ -1704,12 +1704,11 @@ public class MediaCellView extends ViewGroup implements
     if (subsamplingModeEnabled && subsamplingImageView.isReady()) {
       float scale = subsamplingImageView.getScale();
       float minScale = subsamplingImageView.getMinScale();
-      // Log.i("scale = %f min = %f diff = %f zoomed = %b", scale, minScale, scale - minScale, scale != minScale);
-      return scale != 0f && scale > minScale;
+      // Tolerance prevents floating-point drift from trapping back press in zoom reset.
+      return scale != 0f && scale > minScale + 0.001f; // @MadeByLLM("gemini", id = "media-back-gesture-fix")
     } else {
       float factor = getZoomFactor();
-      // Log.i("factor zoom = %f zoomed = %b", factor, factor != 1f);
-      return factor != 1f;
+      return Math.abs(factor - 1f) > 0.01f; // @MadeByLLM("gemini", id = "media-back-gesture-fix")
     }
   }
 
@@ -1734,6 +1733,10 @@ public class MediaCellView extends ViewGroup implements
            }
          })
          .start();
+      // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+      } else {
+        subsamplingImageView.resetScaleAndCenter();
+      // endregion
       }
     } else {
       getDetector().normalizeZoom(true);

@@ -571,9 +571,17 @@ public class MediaCellViewDetector implements FactorAnimator.Target {
   }
 
   public void normalizeZoom (boolean animated) {
-    if (animated && zoom > 1f) {
-      animatePosition(1f, pivotX, pivotY, 0f, 0f, true);
+    // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+    if (Math.abs(zoom - 1f) > 0.001f || positionX != 0f || positionY != 0f) {
+      if (animated) {
+        animatePosition(1f, pivotX, pivotY, 0f, 0f, true);
+      } else {
+        forcePosition(1f, 0f, 0f);
+      }
+    } else if (zoom != 1f) {
+      forcePosition(1f, 0f, 0f);
     }
+    // endregion
   }
 
   // Getters
