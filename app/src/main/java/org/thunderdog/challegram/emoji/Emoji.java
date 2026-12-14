@@ -929,7 +929,7 @@ public class Emoji {
                   if (callback != null) {
                     callback.onEmojiFound(cs, componentCode, componentInfo, startIndex + componentStartIndex + componentAddIndex, componentLength);
                   } else {
-                    EmojiSpan span = newSpan(code, info);
+                    EmojiSpan span = newSpan(componentCode, componentInfo);
                     if (spannable == null) {
                       spannable = Spannable.Factory.getInstance().newSpannable(start == 0 && end == cs.length() ? cs : cs.subSequence(start, end));
                     }
@@ -1088,7 +1088,7 @@ public class Emoji {
                 if (callback != null) {
                   callback.onEmojiFound(cs, componentCode, componentInfo, startIndex + componentStartIndex + componentAddIndex, componentLength);
                 } else {
-                  EmojiSpan span = newSpan(code, info);
+                  EmojiSpan span = newSpan(componentCode, componentInfo);
                   if (spannable == null) {
                     spannable = Spannable.Factory.getInstance().newSpannable(start == 0 && end == cs.length() ? cs : cs.subSequence(start, end));
                   }

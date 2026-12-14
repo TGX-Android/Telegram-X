@@ -1207,7 +1207,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       return;
     int after = selection.start + emoji.length();
     SpannableString s = new SpannableString(emoji);
-    s.setSpan(Emoji.instance().newSpan(emoji, null), 0, s.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    final EmojiSpan span = Emoji.instance().newSpan(emoji, null);
+    if (span != null) {
+      s.setSpan(span, 0, s.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
     if (selection.isEmpty()) {
       getText().insert(selection.start, s);
     } else {
