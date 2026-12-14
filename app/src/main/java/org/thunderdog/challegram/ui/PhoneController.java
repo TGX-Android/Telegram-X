@@ -76,6 +76,7 @@ import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.util.CustomTypefaceSpan;
 import org.thunderdog.challegram.util.NoUnderlineClickableSpan;
 import org.thunderdog.challegram.util.StringList;
+import org.thunderdog.challegram.util.TextSelection;
 import org.thunderdog.challegram.util.text.Highlight;
 import org.thunderdog.challegram.widget.MaterialEditTextGroup;
 import org.thunderdog.challegram.widget.NoScrollTextView;
@@ -741,8 +742,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
         updateDoneState();
       }
       showError(null);
-      if (!isSettingDetectedCode && text.length() == 4 &&
-        codeView.getEditText().getSelectionEnd() == text.length()) {
+      final TextSelection selection = codeView.getEditText().getTextSelection();
+      if (!isSettingDetectedCode && text.length() == 4 && selection != null &&
+        selection.end == text.length()) {
         Keyboard.show(numberView.getEditText());
       }
     } else if (inputId == R.id.login_phone) {

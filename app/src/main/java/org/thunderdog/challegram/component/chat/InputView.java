@@ -2110,7 +2110,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       this.newLineAt = -1;
       if (newLineAt != -1 && !CodeBlockSpan.leaveOnNewLine(text, codeBlocks, newLineAt) &&
         CodeBlockSpan.leaveBeforeOnNewLine(text, codeBlocks, newLineAt) &&
-        getSelectionStart() == newLineAt + 1 && getSelectionEnd() == newLineAt + 1) {
+        isCursorAt(newLineAt + 1)) {
         setSelection(newLineAt);
       }
       if (CodeBlockSpan.updateBlocks(text, codeBlocks, allowNew, changedStart, changedEnd)) {
@@ -2341,10 +2341,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         return;
       }
       // Where it was, not on the code of the block
-      final int selectionStart = getSelectionStart();
-      final int selectionEnd = getSelectionEnd();
+      final TextSelection selection = getTextSelection();
+      final int selectionStart = selection != null ? selection.start : -1;
+      final int selectionEnd = selection != null ? selection.end : -1;
       setSpan(start, getText().getSpanEnd(block.entitySpan), codeBlockType(language));
-      setSelection(selectionStart, selectionEnd);
+      if (selectionStart != -1) {
+        setSelection(selectionStart, selectionEnd);
+      }
     });
   }
 
@@ -2482,14 +2485,20 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     isCodeHeaderTouch = false;
   }
 
+  private boolean isCursorAt (int offset) {
+    final TextSelection selection = getTextSelection();
+    return selection != null && selection.isEmpty() && selection.start == offset;
+  }
+
   private boolean deleteBeforeCodeBlock () {
     // A block never joins the line before it
     final Editable text = getText();
-    final int start = getSelectionStart();
-    if (text == null || start != getSelectionEnd() ||
-      CodeBlockSpan.findAt(text, codeBlocks, start) == null) {
+    final TextSelection selection = getTextSelection();
+    if (text == null || selection == null || !selection.isEmpty() ||
+      CodeBlockSpan.findAt(text, codeBlocks, selection.start) == null) {
       return false;
     }
+    final int start = selection.start;
     if (start > 0 && text.charAt(start - 1) == '\n') {
       if (start == 1) {
         text.delete(0, 1);
@@ -2755,6 +2764,12 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     if (currentActionMode == null) {
       return isFieldTouchDown || isSelectionModePending;
     }
+    final TextSelection selection = getTextSelection();
+    if (selection == null) {
+      return true;
+    }
+    final int selectionStart = selection.start;
+    final int selectionEnd = selection.end;
     if (!isSelectionHandleSizeKnown) {
       final TypedArray handles = getContext().obtainStyledAttributes(new int[] {
         android.R.attr.textSelectHandleRight
@@ -2771,7 +2786,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     final Rect rect = selectionCoverRect;
     for (int i = 0; i < 2; i++) {
       final boolean isStart = i == 0;
-      final int offset = isStart ? getSelectionStart() : getSelectionEnd();
+      final int offset = isStart ? selectionStart : selectionEnd;
       final int line = layout.getLineForOffset(offset);
       final boolean isRtlChar = layout.isRtlCharAt(isStart ? offset : Math.max(offset - 1, 0));
       final boolean isRtlParagraph = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT;
@@ -2791,11 +2806,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       getLocationOnScreen(quoteTutorialLocation);
       final int viewTop = quoteTutorialLocation[1];
       final int textTop = viewTop + getPaddingTop() - getScrollY();
-      final int start = Math.min(getSelectionStart(), getSelectionEnd());
-      final int end = Math.max(getSelectionStart(), getSelectionEnd());
       final int contentBottom = textTop + selectionHandleHeight +
-        layout.getLineBottom(layout.getLineForOffset(end));
-      int contentTop = textTop + layout.getLineTop(layout.getLineForOffset(start));
+        layout.getLineBottom(layout.getLineForOffset(selectionEnd));
+      int contentTop = textTop + layout.getLineTop(layout.getLineForOffset(selectionStart));
       if (contentBottom < viewTop || contentTop > viewTop + getHeight()) {
         // Hidden while the selection is out of the field
         return false;
