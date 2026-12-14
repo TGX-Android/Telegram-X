@@ -57,9 +57,14 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
     return enclosingClass == DynamicLayout.class || enclosingClass == TextView.class;
   }
 
+  private static boolean isWrapped (@Nullable Object span) {
+    // Spannable takes null like any other span, e.g. removeSpan(null) of an unshown spelling popup
+    return span != null && isWrappedClass(span.getClass());
+  }
+
   @Nullable
-  private Watcher findWatcher (Object span) {
-    if (watchers != null && isWrappedClass(span.getClass())) {
+  private Watcher findWatcher (@Nullable Object span) {
+    if (watchers != null && isWrapped(span)) {
       for (Watcher watcher : watchers) {
         if (watcher.watcher == span) {
           return watcher;
@@ -94,7 +99,7 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
       // Code isn't spell checked: its names would be underlined
       return;
     }
-    if (isWrappedClass(what.getClass())) {
+    if (isWrapped(what)) {
       Watcher watcher = findWatcher(what);
       if (watcher == null) {
         if (watchers == null) {
