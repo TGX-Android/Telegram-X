@@ -107,10 +107,11 @@ fun installWebProxyBridge(
   }
   val isBinary = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
   val rules = setOf(origin)
+  // Also into frames of another origin, e.g. sandboxed with scripts
   val handler: ScriptHandler = WebViewCompat.addDocumentStartJavaScript(
     webView,
     script(if (isBinary) "binary" else "base64"),
-    rules
+    setOf("*")
   )
   WebViewCompat.addWebMessageListener(webView, name, rules) { _, message, _, isMainFrame, reply ->
     when (message.type) {

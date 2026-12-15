@@ -312,7 +312,9 @@ class WebProxyCarrier(
     } catch (e: IOException) {
       null
     }
-    if (html == null) {
+    // Declarative shadow roots hide frames from the hardening, and old WebView runs no script in
+    // frames of another origin
+    if (html == null || html.contains("shadowroot", ignoreCase = true)) {
       UI.post { fail(TdApi.WebProxyCarrierErrorLoadFailed("document")) }
       return forbidden()
     }
@@ -561,7 +563,8 @@ class WebProxyCarrier(
       return "default-src 'none'; base-uri 'none'; child-src 'none'; " +
         "connect-src $connect; font-src 'none'; form-action 'none'; " +
         "frame-src 'none'; img-src 'none'; manifest-src 'none'; media-src 'none'; " +
-        "object-src 'none'; script-src 'unsafe-inline'; style-src 'none'; worker-src 'none'"
+        "object-src 'none'; script-src 'unsafe-inline'; style-src 'none'; worker-src 'none'; " +
+        "require-trusted-types-for 'script'"
     }
 
     private fun readAtMost(input: InputStream, limit: Int): ByteArray? {
