@@ -92,6 +92,8 @@ class WebProxyCarrier(
       override fun onMessage(text: String?, data: ByteArray?, isMainFrame: Boolean, document: Any) {
         onPageMessage(text, data, isMainFrame, document)
       }
+
+      override fun onFlood() = fail(TdApi.WebProxyCarrierErrorTerminated())
     }
     if (!Config.ENABLE_TEST_HOOKS || !testOldWebView) {
       bridge = tgx.flavor.installWebProxyBridge(webView, address.origin, bridgeName,
@@ -154,7 +156,15 @@ class WebProxyCarrier(
     if (!bridge.isBinary && message != null) {
       when {
         message.startsWith("b") -> {
-          binary = decodeBase64(message.substring(1)) ?: return
+          if (message.length - 1 > MAX_BASE64_CHARS) {
+            fail(TdApi.WebProxyCarrierErrorTerminated())
+            return
+          }
+          binary = decodeBase64(message.substring(1))
+          if (binary == null) {
+            fail(TdApi.WebProxyCarrierErrorTerminated())
+            return
+          }
           message = null
         }
         message.startsWith("t") -> message = message.substring(1)
@@ -532,6 +542,7 @@ class WebProxyCarrier(
 
     /** The largest message either way, above the 1 MiB frames of tproxy-server */
     const val MAX_MESSAGE_BYTES = 2 * 1024 * 1024
+    const val MAX_BASE64_CHARS = (MAX_MESSAGE_BYTES + 2) / 3 * 4
     const val MAX_QUEUED_MESSAGES = 4096
     const val MAX_QUEUED_BYTES = 8L * 1024 * 1024
     private const val CLOSE_MESSAGE = "{\"t\":\"close\"}"

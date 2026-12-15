@@ -14,5 +14,8 @@ interface CarrierBridge {
   interface Listener {
     /** One of [text] and [data] is set; [document] tells the document that posted it */
     fun onMessage(text: String?, data: ByteArray?, isMainFrame: Boolean, document: Any)
+
+    /** The page posted more than the bridge holds before the main thread takes it */
+    fun onFlood()
   }
 }
