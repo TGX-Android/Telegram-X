@@ -476,6 +476,10 @@ public class TdlibNotificationChannelGroup {
     return Lang.getString(R.string.NotificationChannelCustomCalls, chatTitle);
   }
 
+  private static String getCustomChannelName (String chatTitle) {
+    return Lang.getString(R.string.NotificationChannelCustom, chatTitle);
+  }
+
   private static void setCallChannelDescription (Tdlib tdlib, Object channelObj, long userChatId) {
     android.app.NotificationChannel channel = (android.app.NotificationChannel) channelObj;
     if (userChatId != 0) {
@@ -511,7 +515,18 @@ public class TdlibNotificationChannelGroup {
     int vibrateMode = tdlib.notifications().getEffectiveVibrateMode(chatId);
     int ledColor = tdlib.notifications().getEffectiveLedColor(chatId);
     String sound = tdlib.notifications().getEffectiveSound(chatId);
-    android.app.NotificationChannel channel = (android.app.NotificationChannel) newChannel(makeChannelId(accountUserId, globalVersion, tdlib.notifications().scope(chatId), chatId, channelVersion), Lang.getString(R.string.NotificationChannelCustom, tdlib.chatTitle(chatId)), makeGroupId(accountUserId, isDebug), priority, vibrateMode, sound, ledColor);
+    String channelId = makeChannelId(
+      accountUserId, globalVersion, tdlib.notifications().scope(chatId), chatId, channelVersion
+    );
+    android.app.NotificationChannel channel = (android.app.NotificationChannel) newChannel(
+      channelId,
+      getCustomChannelName(tdlib.chatTitle(chatId)),
+      makeGroupId(accountUserId, isDebug),
+      priority,
+      vibrateMode,
+      sound,
+      ledColor
+    );
     setChannelDescription(tdlib, channel, chatId);
     return channel;
   }
@@ -1392,8 +1407,13 @@ public class TdlibNotificationChannelGroup {
       long channelVersion = tdlib.notifications().getChannelVersion(null, chat.id);
       String channelId = makeChannelId(accountUserId, tdlib.notifications().getChannelsGlobalVersion(), null, chat.id, channelVersion);
       android.app.NotificationChannel channel = m.getNotificationChannel(channelId);
+      // Android 12+ refuses an empty name, so an empty title keeps the old one
+      String chatTitle = tdlib.chatTitle(chat);
+      boolean hasTitle = !StringUtils.isEmpty(chatTitle);
       if (channel != null) {
-        channel.setName(tdlib.chatTitle(chat));
+        if (hasTitle) {
+          channel.setName(getCustomChannelName(chatTitle));
+        }
         setChannelDescription(tdlib, channel, chat.id);
         try {
           m.createNotificationChannel(channel);
@@ -1404,9 +1424,9 @@ public class TdlibNotificationChannelGroup {
       if (ChatId.isPrivate(chat.id)) {
         Object callChannel = tdlib.notifications().getSystemCallChannel(chat.id);
         if (callChannel != null) {
-          ((android.app.NotificationChannel) callChannel).setName(
-            getCallChannelName(tdlib.chatTitle(chat))
-          );
+          if (hasTitle) {
+            ((android.app.NotificationChannel) callChannel).setName(getCallChannelName(chatTitle));
+          }
           setCallChannelDescription(tdlib, callChannel, chat.id);
           createChannel(m, callChannel);
         }
