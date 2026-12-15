@@ -26,12 +26,12 @@ import tgx.flavor.claimsVideoFormat
 import tgx.flavor.claimsVideoProfile
 import tgx.flavor.videoRendererException
 
-enum class SoftwareVideoReason {
-  NO_HARDWARE,
-  PROFILE,
-  SIZE,
-  START_FAILED,
-  DECODING_FAILED
+enum class SoftwareVideoReason(@JvmField val isFailure: Boolean) {
+  NO_HARDWARE(false),
+  PROFILE(false),
+  SIZE(false),
+  START_FAILED(true),
+  DECODING_FAILED(true)
 }
 
 interface VideoFormatSupport {

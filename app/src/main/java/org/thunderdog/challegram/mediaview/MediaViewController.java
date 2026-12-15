@@ -52,6 +52,7 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.StringRes;
 import androidx.media3.common.PlaybackException;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -3500,6 +3501,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         if (id == R.id.btn_view) {
           String decoders = SoftwareVideos.describeFailedVideoDecoders(context, error);
           showVideoLog(
+            R.string.VideoErrorLog,
             Log.toPreviewString(error) +
             "\n\n" +
             (decoders != null ? decoders + "\n\n" : "") +
@@ -3564,7 +3566,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       info,
       failure.otherDecoders,
       failure::describe,
-      failure.error
+      failure.error,
+      true
     );
   }
 
@@ -3574,7 +3577,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     String info,
     List<VideoDecoderOption> decoders,
     Future<String> details,
-    @Nullable Throwable error
+    @Nullable Throwable error,
+    boolean isFailure
   ) {
     int decoderCount = decoders.size();
     IntList ids = new IntList(decoderCount + 3);
@@ -3592,9 +3596,15 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     colors.append(OptionColor.NORMAL);
     icons.append(R.drawable.baseline_play_circle_filled_24_white);
     ids.append(R.id.btn_view);
-    titles.append(R.string.SoftwareVideoDetails);
-    colors.append(OptionColor.RED);
-    icons.append(R.drawable.baseline_bug_report_24);
+    if (isFailure) {
+      titles.append(R.string.SoftwareVideoDetails);
+      colors.append(OptionColor.RED);
+      icons.append(R.drawable.baseline_bug_report_24);
+    } else {
+      titles.append(R.string.SoftwareVideoTechnicalDetails);
+      colors.append(OptionColor.NORMAL);
+      icons.append(R.drawable.baseline_info_24);
+    }
     ids.append(R.id.btn_cancel);
     titles.append(R.string.Cancel);
     colors.append(OptionColor.NORMAL);
@@ -3610,6 +3620,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         public boolean onOptionItemPressed (View optionItemView, int id) {
           if (id == R.id.btn_view) {
             showVideoLog(
+              isFailure ? R.string.VideoErrorLog : R.string.VideoTechnicalDetails,
               details.getValue() +
               "\n\n" +
               U.getUsefulMetadata(tdlib) +
@@ -3635,10 +3646,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     return true;
   }
 
-  private void showVideoLog (String log) {
+  private void showVideoLog (@StringRes int titleRes, String log) {
     forceClose();
     TextController c = new TextController(context, tdlib);
-    String title = Lang.getString(R.string.VideoErrorLog);
+    String title = Lang.getString(titleRes);
     c.setArguments(TextController.Arguments.fromRawText(title, log, "text/plain"));
     context.navigation().navigateTo(c);
   }
@@ -3657,6 +3668,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       case DECODING_FAILED:
         info = Lang.getString(R.string.SoftwareVideoDecodingFailed);
         break;
+      case NO_HARDWARE:
+        info = Lang.getString(R.string.SoftwareVideoNoHardware, softwareVideo.getFormatName());
+        break;
       default:
         info = Lang.getString(R.string.SoftwareVideoUnsupported, softwareVideo.getFormatName());
         break;
@@ -3667,7 +3681,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       info,
       Collections.emptyList(),
       softwareVideo::describe,
-      softwareVideo.error
+      softwareVideo.error,
+      softwareVideo.reason.isFailure
     );
   }
 

@@ -2718,6 +2718,7 @@
   <string name="RoundVideoPlaybackError">Failed to play video message, see logs for details.</string>
   <string name="VideoPlaybackError">Failed to play video, see logs for details.</string>
   <string name="VideoErrorLog">Error log</string>
+  <string name="VideoTechnicalDetails">Technical details</string>
   <string name="VideoPlaybackUnsupported">Video format is not supported.</string>
   <string name="VideoPlaybackNeedsConnection">This phone can\'t play this video in its original quality. Open it again once connected to watch it in a lower quality.</string>
   <string name="GifPlaybackError">Failed to play GIF, see logs for details.</string>
@@ -2727,6 +2728,7 @@
   <string name="RoundVideoPlaybackExceeds">Failed to play video message because your device can\'t decode %1$s.</string>
   <string name="ViewVideoError">See logs</string>
   <string name="SoftwareVideoUnsupported">Video will play without hardware acceleration because your device can\'t decode %1$s in hardware.\n\nThis may affect playback performance and battery usage.</string>
+  <string name="SoftwareVideoNoHardware">Your device has no hardware decoder for %1$s, so this video is decoded in software.\n\nThat\'s normal for your device, but the video may play less smoothly and use more battery.</string>
   <string name="SoftwareVideoStartFailed">Video will play without hardware acceleration because the hardware decoder failed to start.\n\nThis may affect playback performance and battery usage.</string>
   <string name="SoftwareVideoDecodingFailed">Video will play without hardware acceleration because the hardware decoder failed to play it.\n\nThis may affect playback performance and battery usage.</string>
   <string name="VideoDecoderDropsFrames">Video may have no picture or lag because its decoder skips many frames.\n\nYou can try another decoder.</string>
@@ -2735,6 +2737,7 @@
   <string name="VideoDecoderChosenFailed">The decoder you chose can\'t play this video, so it plays by the default one again.</string>
   <string name="SoftwareVideoContinue">Continue playback</string>
   <string name="SoftwareVideoDetails">See detailed error</string>
+  <string name="SoftwareVideoTechnicalDetails">See technical details</string>
   <string name="VideoDecoder">Decoder</string>
   <string name="VideoDecoderCurrent">Now: %1$s</string>
   <string name="VideoDecoderFailed">Failed: %1$s</string>
