@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
 import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -17,6 +18,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
@@ -67,6 +69,7 @@ class WebProxyCarrier(
   private var pagesStarted = 0
   private var hasPassed = false
   private var isDone = false
+  private var isCounted = false
 
   init {
     if (hasProfile && isReused) {
@@ -101,6 +104,8 @@ class WebProxyCarrier(
       documentScript = fill(injected, "base64", token, receiver)
       bridge = JavascriptBridge(webView, injected, token, receiver, listener)
     }
+    WebProxyCarriers.onViewMade(profile)
+    isCounted = true
     if (bridge == null) {
       fail(TdApi.WebProxyCarrierErrorUnsupported())
     } else {
@@ -203,6 +208,39 @@ class WebProxyCarrier(
     bridge = null
     webView.stopLoading()
     webView.destroy()
+    if (!hasProfile) {
+      forgetOrigin()
+    }
+    if (isCounted) {
+      isCounted = false
+      WebProxyCarriers.onViewDestroyed(profile)
+    }
+  }
+
+  private fun forgetOrigin() {
+    // Without a profile of its own the carrier shares the default one: what its origin left there
+    // goes, as far as WebView lets an app delete it, without telling when
+    WebStorage.getInstance().deleteOrigin(address.origin)
+    val cookies = CookieManager.getInstance()
+    val url = address.origin + address.pathPrefix
+    val names = cookies.getCookie(url).orEmpty().split(';')
+      .map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+    // A cookie goes only by its own path and domain, which WebView doesn't tell
+    val segments = address.pathPrefix.split('/').filter { it.isNotEmpty() }
+    val paths = listOf("/") + segments.indices.flatMap { index ->
+      val path = segments.take(index + 1).joinToString("/", prefix = "/")
+      listOf(path, "$path/")
+    }
+    val labels = address.host.split('.')
+    val domains = (0..labels.size - 2).map { labels.drop(it).joinToString(".") }
+    for (name in names) {
+      for (path in paths) {
+        cookies.setCookie(url, "$name=; Max-Age=0; Path=$path; Secure")
+        for (domain in domains) {
+          cookies.setCookie(url, "$name=; Max-Age=0; Path=$path; Domain=$domain; Secure")
+        }
+      }
+    }
   }
 
   @SuppressLint("SetJavaScriptEnabled")
@@ -225,6 +263,9 @@ class WebProxyCarrier(
     settings.cacheMode = WebSettings.LOAD_NO_CACHE
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
       settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+      if (!hasProfile) {
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+      }
     }
     @Suppress("DEPRECATION")
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

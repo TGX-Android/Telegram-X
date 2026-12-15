@@ -43,7 +43,7 @@ fun webProxyProfileNames(prefix: String): List<String> = emptyList()
 
 fun deleteWebProxyProfile(name: String) = Unit
 
-fun clearWebProxyProfile(name: String, done: () -> Unit) = done()
+fun clearWebProxyProfile(name: String, done: (isCleared: Boolean) -> Unit) = done(false)
 
 fun installWebProxyBridge(
   webView: WebView,

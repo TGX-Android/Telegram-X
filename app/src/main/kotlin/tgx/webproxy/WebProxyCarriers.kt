@@ -48,6 +48,8 @@ object WebProxyCarriers {
   const val PROFILE_PREFIX = "carrier-"
   private const val DEFAULT_PROFILE = "Default"
   private const val LEFT_PROFILES_DELAY_MS = 10_000L
+  // WebView keeps every profile it has loaded until the process ends
+  private const val MAX_FRESH_PROFILES = 32
   private val BRIDGE_NAME = Regex("[A-Za-z_\$][A-Za-z0-9_\$]*")
 
   // Far above a normal flow, as answers of TDLib may wait behind a sync of every account
@@ -63,7 +65,10 @@ object WebProxyCarriers {
   private val carriers = HashMap<Key, WebProxyCarrier>()
   private var temporary: Key? = null
   private val profiles = HashMap<Pair<Int, String>, Profile>()
+  private val views = HashMap<String, Int>()
+  private val waiting = HashMap<String, MutableList<() -> Unit>>()
   private var profileCount = 0
+  private var freshProfileCount = 0
   private var hasDeletedLeftProfiles = false
   private var isLeftProfilesDeletionScheduled = false
 
@@ -194,7 +199,12 @@ object WebProxyCarriers {
         temporary = null
       }
       if (isLoggedOut) {
+        // Their data now, the profiles themselves at the next start
+        val names = profiles.entries.filter { it.key.first == accountId }.map { it.value.name }
         profiles.keys.removeAll { it.first == accountId }
+        for (name in names.distinct()) {
+          whenWithoutViews(name) { tgx.flavor.clearWebProxyProfile(name) { } }
+        }
       }
     }
   }
@@ -220,7 +230,44 @@ object WebProxyCarriers {
       // Shared with a carrier still open, e.g. a ping beside the connection, not cleared under it
       use(profile.name, false)
     } else {
-      tgx.flavor.clearWebProxyProfile(profile.name) { use(profile.name, true) }
+      whenWithoutViews(profile.name) {
+        tgx.flavor.clearWebProxyProfile(profile.name) { isCleared ->
+          if (isCleared || freshProfileCount >= MAX_FRESH_PROFILES) {
+            use(profile.name, true)
+          } else {
+            freshProfileCount++
+            val fresh = newProfile(accountId)
+            fresh.isUsed = true
+            fresh.lastUsedAt = profile.lastUsedAt
+            profiles.entries.filter { it.value === profile }.forEach { it.setValue(fresh) }
+            use(fresh.name, false)
+          }
+        }
+      }
+    }
+  }
+
+  @JvmStatic
+  fun onViewMade(profile: String) {
+    views[profile] = (views[profile] ?: 0) + 1
+  }
+
+  @JvmStatic
+  fun onViewDestroyed(profile: String) {
+    val count = (views[profile] ?: 1) - 1
+    if (count > 0) {
+      views[profile] = count
+      return
+    }
+    views.remove(profile)
+    waiting.remove(profile)?.forEach { it() }
+  }
+
+  private fun whenWithoutViews(profile: String, action: () -> Unit) {
+    if (views.containsKey(profile)) {
+      waiting.getOrPut(profile) { mutableListOf() } += action
+    } else {
+      action()
     }
   }
 

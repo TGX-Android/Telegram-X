@@ -9,6 +9,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import tgx.webproxy.CarrierBridge
@@ -46,8 +47,11 @@ fun setWebProxyProfile(webView: WebView, name: String): Boolean {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
     return false
   }
-  ProfileStore.getInstance().getOrCreateProfile(name)
+  // Cookies of the profile only, by responses and scripts alike; the default profile keeps them
+  val cookies = ProfileStore.getInstance().getOrCreateProfile(name).cookieManager
+  cookies.setAcceptCookie(false)
   WebViewCompat.setProfile(webView, name)
+  cookies.setAcceptThirdPartyCookies(webView, false)
   return true
 }
 
@@ -74,14 +78,19 @@ fun deleteWebProxyProfile(name: String) {
   }
 }
 
-fun clearWebProxyProfile(name: String, done: () -> Unit) {
+fun clearWebProxyProfile(name: String, done: (isCleared: Boolean) -> Unit) {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-    done()
+    done(false)
     return
   }
   val profile = ProfileStore.getInstance().getOrCreateProfile(name)
-  profile.webStorage.deleteAllData()
-  profile.cookieManager.removeAllCookies { done() }
+  if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+    WebStorageCompat.deleteBrowsingData(profile.webStorage) { done(true) }
+  } else {
+    profile.webStorage.deleteAllData()
+    profile.cookieManager.removeAllCookies(null)
+    done(false)
+  }
 }
 
 fun installWebProxyBridge(
