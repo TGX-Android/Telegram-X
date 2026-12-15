@@ -16,8 +16,12 @@ class CarrierAddress private constructor(
 
   fun isAllowedRequest(url: String): Boolean {
     val uri = parse(url) ?: return false
-    return isOnOrigin(uri) && (uri.rawPath ?: "").startsWith(pathPrefix)
+    return isOnOrigin(uri) && isUnderPrefix(uri.rawPath ?: "")
   }
+
+  private fun isUnderPrefix(path: String): Boolean =
+    path.startsWith(pathPrefix) && (pathPrefix.endsWith("/") ||
+      path.length == pathPrefix.length || path[pathPrefix.length] == '/')
 
   private fun isOnOrigin(uri: URI): Boolean =
     uri.scheme == "https" && uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
@@ -32,17 +36,19 @@ class CarrierAddress private constructor(
       val host = originUri.host?.lowercase(Locale.ROOT) ?: return null
       if (originUri.scheme != "https" || originUri.rawUserInfo != null || originUri.port != -1 ||
         !originUri.rawPath.isNullOrEmpty() || originUri.rawQuery != null ||
-        originUri.rawFragment != null || isAddress(host) || origin != "https://$host"
+        originUri.rawFragment != null || !isPublicName(host) || origin != "https://$host"
       ) {
         return null
       }
       // Also nothing that would end a source of the CSP of the page
-      if (!PATH.matches(pathPrefix) || pathPrefix.contains("..") || pathPrefix.contains("//")) {
+      if (!PATH.matches(pathPrefix) || pathPrefix.contains("..") || pathPrefix.contains("//") ||
+        ESCAPED.containsMatchIn(pathPrefix)
+      ) {
         return null
       }
       val address = CarrierAddress(url, origin, host, pathPrefix)
       val uri = parse(url) ?: return null
-      return if (address.isOnOrigin(uri) && (uri.rawPath ?: "").startsWith(pathPrefix)) {
+      return if (address.isOnOrigin(uri) && address.isUnderPrefix(uri.rawPath ?: "")) {
         address
       } else {
         null
@@ -50,6 +56,9 @@ class CarrierAddress private constructor(
     }
 
     private val PATH = Regex("/[A-Za-z0-9._~%/-]*")
+    private val ESCAPED = Regex("%(2e|2f|5c|00)", RegexOption.IGNORE_CASE)
+    private val LABEL = Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+    private val NUMBER = Regex("[0-9]+|0x[0-9a-f]*")
 
     private fun parse(url: String): URI? =
       try {
@@ -58,7 +67,13 @@ class CarrierAddress private constructor(
         null
       }
 
-    private fun isAddress(host: String): Boolean =
-      host.startsWith("[") || host.contains(':') || host.matches(Regex("[0-9.]+"))
+    private fun isPublicName(host: String): Boolean {
+      // A name of DNS of two labels or more: no address in any form WebView reads as one, e.g.
+      // 0x7f.1 or 2130706433, and no name of the phone or of the local network
+      val labels = host.split('.')
+      return labels.size >= 2 && labels.all { LABEL.matches(it) } &&
+        !NUMBER.matches(labels.last()) && labels.last() != "localhost" &&
+        labels.last() != "local" && labels.last() != "internal"
+    }
   }
 }
