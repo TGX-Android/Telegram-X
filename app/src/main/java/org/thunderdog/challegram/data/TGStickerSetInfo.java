@@ -115,6 +115,7 @@ public class TGStickerSetInfo {
       }
       if (gifType != -1) {
         this.previewAnimation = new GifFile(tdlib, info.thumbnail.file, gifType);
+        this.previewAnimation.setKeepsTransparency(true);
         if (info.thumbnail.format.getConstructor() == TdApi.ThumbnailFormatWebm.CONSTRUCTOR) {
           this.previewAnimation.setMaxSourceSize(
             info.stickerType.getConstructor() == TdApi.StickerTypeCustomEmoji.CONSTRUCTOR ?

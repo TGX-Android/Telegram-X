@@ -428,7 +428,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       }
     } else {
       nativePtr = N.createDecoder(path, metadata, file.getStartMediaTimestamp(),
-        file.getMaxSourceSize());
+        file.getMaxSourceSize(), file.keepsTransparency());
       width = (int) metadata[0];
       height = (int) metadata[1];
       error = (width <= 0 || height <= 0);

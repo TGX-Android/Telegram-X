@@ -751,7 +751,7 @@ public class ImageReader {
   public static Bitmap decodeVideoFrame (String path, int maxSize) {
     long[] metadata = new long[N.DECODER_METADATA_ARRAY_SIZE];
     // Called only for video stickers
-    long ptr = N.createDecoder(path, metadata, 0, GifFile.MAX_VIDEO_STICKER_SIZE);
+    long ptr = N.createDecoder(path, metadata, 0, GifFile.MAX_VIDEO_STICKER_SIZE, true);
     if (ptr == 0)
       return null;
     int rotation = U.getVideoRotation(path);

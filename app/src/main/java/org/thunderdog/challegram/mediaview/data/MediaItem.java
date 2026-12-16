@@ -414,6 +414,8 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
 
     this.targetGif = new GifFile(tdlib, animation);
     this.targetGif.setScaleType(GifFile.FIT_CENTER);
+    // A document is the file as it was sent, which the server makes no MP4 of
+    this.targetGif.setKeepsTransparency(isDocument);
     if (sourceChatId != 0 && sourceMessageId != 0 && (!Settings.instance().needAutoplayGIFs() && !isDocument)) {
       this.targetGif.setIsStill(true);
     }

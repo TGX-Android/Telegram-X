@@ -78,7 +78,10 @@ public final class N {
     long[] metadata,
     double startMediaTimestamp,
     // The longest side to play, 0 for animations
-    int maxSourceSize
+    int maxSourceSize,
+    // Transparent pixels of a GIF kept, as stickers show them, or black, as the server makes them
+    // in the MP4 of an animation
+    boolean keepsTransparency
   );
   public static native long createLottieDecoder (String path, String jsonData, double[] metadata, int fitzpatrickType);
   public static native void getLottieSize (long ptr, int[] size);

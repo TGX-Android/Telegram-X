@@ -51,6 +51,7 @@ public class GifFile {
   public static final int FLAG_UNIQUE = 1 << 3;
   public static final int FLAG_DECODE_LAST_FRAME = 1 << 4;
   public static final int FLAG_HIGH_PRIORITY_FOR_DECODE = 1 << 5;
+  public static final int FLAG_KEEPS_TRANSPARENCY = 1 << 6;
 
   private static final String KEY_PREFIX_DEBUG = "debug_";
   private static final String KEY_PREFIX_UNIQUE_ID = "unique_";
@@ -157,6 +158,16 @@ public class GifFile {
 
   public void setMaxSourceSize (int maxSourceSize) {
     this.maxSourceSize = maxSourceSize;
+  }
+
+  public boolean keepsTransparency () {
+    return BitwiseUtils.hasFlag(flags, FLAG_KEEPS_TRANSPARENCY);
+  }
+
+  public void setKeepsTransparency (boolean keepsTransparency) {
+    // Of a GIF shown where it's not an animation, e.g. a sticker: an animation is black there,
+    // as the MP4 that the server makes of it. A flag, so that the two have decoders of their own
+    this.flags = BitwiseUtils.setFlag(flags, FLAG_KEEPS_TRANSPARENCY, keepsTransparency);
   }
 
   public interface FrameChangeListener {

@@ -583,7 +583,7 @@ static int decoderThreadCount () {
 
 int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatContext *fmt_ctx,
                         enum AVMediaType type, int maxSide, int64_t maxPixels,
-                        const char *codecs) {
+                        const char *codecs, bool keepsTransparency) {
   int ret;
   AVStream *st;
   AVDictionary *opts = nullptr;
@@ -633,6 +633,11 @@ int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatConte
 
     av_dict_set(&opts, "codec_whitelist", codecs, 0);
     av_dict_set(&opts, "export_side_data", "film_grain", 0);
+    if (dec->id == AV_CODEC_ID_GIF) {
+      // Of transparent pixels, white of no alpha by default, which a premultiplied bitmap can't
+      // hold; black where the server's MP4 of an animation has them so
+      av_dict_set_int(&opts, "trans_color", keepsTransparency ? 0 : 0xFF000000, 0);
+    }
     ret = avcodec_open2(*dec_ctx, dec, &opts);
     av_dict_free(&opts);
     if (ret < 0) {
@@ -656,7 +661,7 @@ static int seekToTimestamp (AVFormatContext *context, int64_t timestamp) {
 }
 
 JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaTimestamp,
-         jint maxSourceSize) {
+         jint maxSourceSize, jboolean keepsTransparency) {
   const int maxSide = maxSourceSize > 0 ? std::min((int) maxSourceSize, MAX_ANIMATION_SIDE) :
     MAX_ANIMATION_SIDE;
   // Decoders align frames to blocks of up to 64 pixels
@@ -710,7 +715,7 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
   }
 
   if (open_codec_context(&info->video_stream_idx, &info->video_dec_ctx, info->fmt_ctx,
-                         AVMEDIA_TYPE_VIDEO, maxSide, maxPixels, codecs) >= 0) {
+                         AVMEDIA_TYPE_VIDEO, maxSide, maxPixels, codecs, keepsTransparency) >= 0) {
     info->video_stream = info->fmt_ctx->streams[info->video_stream_idx];
   }
 
