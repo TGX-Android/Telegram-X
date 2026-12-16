@@ -164,7 +164,7 @@ elseif(${ANDROID_ABI} STREQUAL "x86" OR ${ANDROID_ABI} STREQUAL "x86_64")
     X86_ASM
     HAVE_AVX2
   )
-  # Compiled by a command of its own: yasm rejects compile options of the project, and it writes
+  # Compiled by a command of its own: nasm rejects compile options of the project, and it writes
   # the path of the source as it is given into the object, so the path is relative to OPENH264_DIR
   foreach(source ${OPENH264_ASM_SOURCES})
     set(object "${CMAKE_CURRENT_BINARY_DIR}/openh264/${source}.o")
