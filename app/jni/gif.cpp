@@ -664,6 +664,17 @@ int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatConte
   return 0;
 }
 
+static int seekToTimestamp (AVFormatContext *context, int64_t timestamp) {
+  // Formats without an index of their own, of ours only GIF, are sought by time by reading them
+  // again to their end, as a GIF has one key frame
+  const int flags = context->iformat->flags;
+  if (timestamp == 0 && (flags & AVFMT_GENERIC_INDEX) != 0 && (flags & AVFMT_NO_BYTE_SEEK) == 0) {
+    return av_seek_frame(context, -1, 0, AVSEEK_FLAG_BYTE);
+  }
+  return avformat_seek_file(context, -1, std::numeric_limits<int64_t>::min(), timestamp,
+                            std::numeric_limits<int64_t>::max(), 0);
+}
+
 static SwsContext *getScaleContext (int srcWidth, int srcHeight, AVPixelFormat srcFormat,
                                     int dstWidth, int dstHeight) {
   const int flags =
@@ -794,10 +805,7 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
   info->frameRate = frameRate;
 
   const int64_t ts = (int64_t) (startMediaTimestamp * (double) AV_TIME_BASE);
-  ret = avformat_seek_file(
-    info->fmt_ctx, -1,
-    std::numeric_limits<int64_t>::min(), ts,
-    std::numeric_limits<int64_t>::max(), 0);
+  ret = seekToTimestamp(info->fmt_ctx, ts);
   if (ret < 0) {
     loge(TAG_GIF_LOADER, "can't seek to startMediaTimestamp %s, %s", info->path.c_str(),
          av_err2str(ret));
@@ -859,11 +867,7 @@ JNI_FUNC(jboolean, seekVideoToStart, jlong ptr) {
   drop_pending_frame(info);
   DecodedBy decoded(info->maxSide, info->memory);
 
-  int ret = 0;
-  ret = avformat_seek_file(
-    info->fmt_ctx, -1,
-    std::numeric_limits<int64_t>::min(), 0,
-    std::numeric_limits<int64_t>::max(), 0);
+  const int ret = seekToTimestamp(info->fmt_ctx, 0);
   if (ret < 0) {
     loge(TAG_GIF_LOADER, "can't forcely seek to beginning of file %s, %s", info->path.c_str(),
          av_err2str(ret));
@@ -1080,12 +1084,8 @@ JNI_FUNC(jint, getVideoFrame, jlong ptr, jobject bitmap, jlongArray data) {
         fatalError = true;
         break;
       }
-      ret = avformat_seek_file(
-        info->fmt_ctx, -1,
-        std::numeric_limits<int64_t>::min(), 0,
-        std::numeric_limits<int64_t>::max(), 0
-      );
-      if (ret != 0) {
+      ret = seekToTimestamp(info->fmt_ctx, 0);
+      if (ret < 0) {
         loge(TAG_GIF_LOADER, "can't seek %s to start, %s, drained_count: %zu", info->path.c_str(),
              av_err2str(ret),
              info->drained_count);

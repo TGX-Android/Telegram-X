@@ -350,6 +350,8 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
         ).map {
           "--enable-demuxer=$it"
         }.toTypedArray(),
+        // The GIF demuxer gives raw data, which only its parser splits into frames
+        "--enable-parser=gif",
         *extraParams.toTypedArray()
       ),
       "make" to arrayOf(
