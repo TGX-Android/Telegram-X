@@ -790,7 +790,7 @@ public class TdlibMessageViewer {
           messageSource = this.messageSource;
           break;
         default:
-          Td.assertMessageSource_cac7e80c();
+          Td.assertMessageSource_32174de8();
           messageSource = new TdApi.MessageSourceHistoryPreview();
           break;
       }

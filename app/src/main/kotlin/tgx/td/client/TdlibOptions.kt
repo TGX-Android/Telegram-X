@@ -45,10 +45,12 @@ data class TdlibOptions(
   @JvmField var canCraftWithMintedFirstGift: Boolean = false,
   @JvmField var canBuyOnChainGifts: Boolean = false,
   @JvmField var canBuyOnChainFixedPriceGifts: Boolean = false,
-  @JvmField var onChainGiftOffersEnabled: Boolean = true,
+  @JvmField var canSendOnChainGiftPurchaseOffers: Boolean = false,
   @JvmField var canRecognizeSpeech: Boolean = true,
   @JvmField var canEnablePaidMessages: Boolean = false,
   @JvmField var canPreloadWeather: Boolean = false,
+  @JvmField var isNewsfeedAvailable: Boolean = false,
+  @JvmField var needPremiumForNewsfeed: Boolean = false,
 
   @JvmField var disableTopChats: Boolean = false,
   @JvmField var disableContactRegisteredNotifications: Boolean = false,
@@ -75,6 +77,7 @@ data class TdlibOptions(
   @JvmField var millionGramToUsdRate: Long = 0,
 
   @JvmField var canUseTonWallet: Boolean = false,
+  @JvmField var canUseTonWalletStaking: Boolean = false,
   @JvmField var tonWalletTransferAmountMin: Long = 100000000L,
   @JvmField var tonWalletGaslessTransferAmountMin: Long = 100000000L,
   @JvmField var tonWalletGaslessTransferDailyCountMax: Int = 5,
@@ -90,6 +93,7 @@ data class TdlibOptions(
   @JvmField var giftResaleGramCentCountMin: Long = 700L,
   @JvmField var giftResaleStarEarningsPerMille: Int = 800,
   @JvmField var giftResaleGramEarningsPerMille: Int = 900,
+  @JvmField var giftResaleSearchGiftCountMax: Int = 5,
   @JvmField var showGiftResaleStarFilter: Boolean = true,
   @JvmField var selectGiftResaleStarFilterByDefault: Boolean = true,
   @JvmField var showGiftResaleGramFilter: Boolean = true,
@@ -117,15 +121,12 @@ data class TdlibOptions(
   @JvmField var suggestedPostStarCountMin: Long = 5L,
   @JvmField var suggestedPostStarCountMax: Long = 100000L,
   @JvmField var suggestedPostStarEarningsPerMille: Long = 850L,
-  @JvmField var suggestedPostGramCentCountMin: Long = 1L,
-  @JvmField var suggestedPostGramCentCountMax: Long = 1000000L,
   @JvmField var suggestedPostGramEarningsPerMille: Long = 850L,
   @JvmField var suggestedPostSendDelayMin: Int = 300,
   @JvmField var suggestedPostSendDelayMax: Int = 2678400,
 
   @JvmField var tMeUrl: String = "",
   @JvmField var tonBlockchainExplorerUrl: String = "",
-  @JvmField var gramTopUpUrl: String = "",
 
   @JvmField var languagePackId: String = "",
   @JvmField var suggestedLanguagePackId: String = "",
@@ -312,12 +313,18 @@ data class TdlibOptions(
         canBuyOnChainGifts = value.boolValue()
       "can_buy_on_chain_fixed_price_gifts" ->
         canBuyOnChainFixedPriceGifts = value.boolValue()
+      "can_send_on_chain_gift_purchase_offers" ->
+        canSendOnChainGiftPurchaseOffers = value.boolValue()
       "can_recognize_speech" ->
         canRecognizeSpeech = value.boolValue()
       "can_enable_paid_messages" ->
         canEnablePaidMessages = value.boolValue()
       "can_preload_weather" ->
         canPreloadWeather = value.boolValue()
+      "is_newsfeed_available" ->
+        isNewsfeedAvailable = value.boolValue()
+      "need_premium_for_newsfeed" ->
+        needPremiumForNewsfeed = value.boolValue()
 
       "disable_top_chats" ->
         disableTopChats = value.boolValue()
@@ -360,6 +367,8 @@ data class TdlibOptions(
 
       "can_use_ton_wallet" ->
         canUseTonWallet = value.boolValue()
+      "can_use_ton_wallet_staking" ->
+        canUseTonWalletStaking = value.boolValue()
       "ton_wallet_transfer_amount_min" ->
         tonWalletTransferAmountMin = value.longValue()
       "ton_wallet_gasless_transfer_amount_min" ->
@@ -393,6 +402,8 @@ data class TdlibOptions(
         giftResaleGramCentCountMin = value.longValue()
       "gift_resale_gram_earnings_per_mille" ->
         giftResaleGramEarningsPerMille = value.intValue()
+      "gift_resale_search_gift_count_max" ->
+        giftResaleSearchGiftCountMax = value.intValue()
       "show_gift_resale_star_filter" ->
         showGiftResaleStarFilter = value.boolValue()
       "select_gift_resale_star_filter_by_default" ->
@@ -443,10 +454,6 @@ data class TdlibOptions(
         suggestedPostStarCountMax = value.longValue()
       "suggested_post_star_earnings_per_mille" ->
         suggestedPostStarEarningsPerMille = value.longValue()
-      "suggested_post_gram_cent_count_min" ->
-        suggestedPostGramCentCountMin = value.longValue()
-      "suggested_post_gram_cent_count_max" ->
-        suggestedPostGramCentCountMax = value.longValue()
       "suggested_post_gram_earnings_per_mille" ->
         suggestedPostGramEarningsPerMille = value.longValue()
       "suggested_post_send_delay_min" ->
@@ -458,8 +465,6 @@ data class TdlibOptions(
         tMeUrl = value.stringValue()
       "ton_blockchain_explorer_url" ->
         tonBlockchainExplorerUrl = value.stringValue()
-      "gram_top_up_url" ->
-        gramTopUpUrl = value.stringValue()
 
       "language_pack_id" ->
         languagePackId = value.stringValue()
@@ -731,9 +736,6 @@ data class TdlibOptions(
 
       "stories_all_hidden" ->
         storyAllHidden = value.boolValue()
-
-      "onchain_stargift_offers_enabled" ->
-        onChainGiftOffersEnabled = value.boolValue()
 
       "translations_manual_enabled" ->
         translationsManualEnabled = value.stringValue() == "enabled"
