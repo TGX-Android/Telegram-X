@@ -30,7 +30,6 @@
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/cpu.h>
-#include <libavutil/encryption_info.h>
 #include <libavutil/eval.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
@@ -379,16 +378,6 @@ extern "C" int __wrap_avcodec_open2 (AVCodecContext *context, const AVCodec *cod
   return __real_avcodec_open2(context, codec, options);
 }
 
-extern "C" AVEncryptionInitInfo *__real_av_encryption_init_info_get_side_data (
-  const uint8_t *sideData, size_t sideDataSize);
-
-extern "C" AVEncryptionInitInfo *__wrap_av_encryption_init_info_get_side_data (
-  const uint8_t *sideData, size_t sideDataSize) {
-  // Its copy isn't refused: FFmpeg before 6.1.7 read through NULL on a refused block
-  InCodecCall call;
-  return __real_av_encryption_init_info_get_side_data(sideData, sideDataSize);
-}
-
 extern "C" int __wrap_avcodec_send_packet (AVCodecContext *context, const AVPacket *packet) {
   InCodecCall call;
   return __real_avcodec_send_packet(context, packet);
@@ -511,13 +500,7 @@ struct VideoInfo {
     path(path), memory(new DecoderMemory(MAX_DECODER_MEMORY, new DecoderMemory(codecMemory))) { }
 
   ~VideoInfo () {
-    if (video_dec_ctx) {
-#if LIBAVFORMAT_VERSION_MAJOR < 59
-      avcodec_close(video_dec_ctx);
-#endif
-      avcodec_free_context(&video_dec_ctx);
-      video_dec_ctx = nullptr;
-    }
+    avcodec_free_context(&video_dec_ctx);
     if (fmt_ctx) {
       avformat_close_input(&fmt_ctx);
       fmt_ctx = nullptr;
@@ -655,7 +638,6 @@ int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatConte
       context->thread_count = 1;
     }
 
-    av_dict_set(&opts, "refcounted_frames", "1", 0);
     av_dict_set(&opts, "codec_whitelist", codecs, 0);
     av_dict_set(&opts, "export_side_data", "film_grain", 0);
     ret = avcodec_open2(*dec_ctx, dec, &opts);
