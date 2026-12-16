@@ -249,13 +249,18 @@ fun msys2Path(dir: DirectoryProperty): String? =
   }
 
 private fun msys2Binary(name: String, msys2: DirectoryProperty): String =
-  requireFile(msys2.get().asFile.resolve("usr/bin/$name.exe")).absolutePath
+  msys2.get().asFile.resolve("usr/bin/$name.exe").takeIf(File::isFile)?.absolutePath
+    ?: fatal("$name not found in MSYS2: pacman -S $name")
 
 fun resolveBinary(name: String, msys2: DirectoryProperty): String =
   if (isWindowsHost()) {
     msys2Binary(name, msys2)
   } else {
-    name
+    // Homebrew's folders too, which the PATH of a Gradle daemon that no shell started may lack
+    val folders = System.getenv("PATH").orEmpty().split(File.pathSeparatorChar)
+      .filter(String::isNotEmpty) + listOf("/opt/homebrew/bin", "/usr/local/bin")
+    folders.map { File(it, name) }.firstOrNull { it.isFile && it.canExecute() }?.absolutePath
+      ?: fatal("$name not found in PATH or Homebrew: brew install $name, apt install $name")
   }
 
 fun resolveScript(file: File, msys2: DirectoryProperty): Array<String> =

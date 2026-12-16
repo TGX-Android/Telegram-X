@@ -23,6 +23,7 @@
 #include <vector>
 #include <tlottie.h>
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -187,7 +188,7 @@ class DecodedBy {
   DecoderMemory *const previousMemory;
 };
 
-// The alignment of av_malloc, which the header takes
+// The largest alignment that av_malloc asks for, which the header takes
 #if defined(__i386__) || defined(__x86_64__)
 #define FFMPEG_ALIGNMENT 64
 #else
@@ -239,10 +240,13 @@ static void *writeBlockHeader (void *base, DecoderMemory *memory, int64_t size) 
   return block;
 }
 
-extern "C" void *tgx_ff_malloc (size_t size) {
-  // All blocks of FFmpeg, built with --malloc-prefix=tgx_ff_
+extern "C" int tgx_ff_posix_memalign (void **block, size_t alignment, size_t size) {
+  // av_malloc of FFmpeg, built with --malloc-prefix=tgx_ff_
+  if (alignment > FFMPEG_ALIGNMENT) {
+    return EINVAL;
+  }
   if (size > std::numeric_limits<uint32_t>::max() - FFMPEG_ALIGNMENT) {
-    return nullptr;
+    return ENOMEM;
   }
   const size_t blockSize = size + FFMPEG_ALIGNMENT;
   DecoderMemory *memory = checkedDecodedMemory();
@@ -251,7 +255,7 @@ extern "C" void *tgx_ff_malloc (size_t size) {
     memory->used += (int64_t) blockSize;
   } else if (memory != nullptr &&
              !memory->take((int64_t) blockSize, (int64_t) blockSize, false)) {
-    return nullptr;
+    return ENOMEM;
   }
 #if __ANDROID_API__ >= 17
   void *base = nullptr;
@@ -265,12 +269,13 @@ extern "C" void *tgx_ff_malloc (size_t size) {
     if (memory != nullptr) {
       memory->used -= (int64_t) blockSize;
     }
-    return nullptr;
+    return ENOMEM;
   }
   if (memory != nullptr) {
     memory->references++;
   }
-  return writeBlockHeader(base, memory, (int64_t) blockSize);
+  *block = writeBlockHeader(base, memory, (int64_t) blockSize);
+  return 0;
 }
 
 extern "C" void *tgx_ff_realloc (void *block, size_t size) {
