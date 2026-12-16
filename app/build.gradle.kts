@@ -582,6 +582,8 @@ android {
     }.get()
     buildConfigString("FFMPEG_COMMIT", ffmpegGit.commitHashShort)
     buildConfigString("FFMPEG_COMMIT_URL", ffmpegGit.commitUrl)
+    val ffmpegRelease = layout.projectDirectory.file("jni/third_party/ffmpeg/RELEASE").asFile
+    buildConfigString("FFMPEG_VERSION", requireFile(ffmpegRelease).readText().trim())
 
     // WebP version
 
@@ -590,6 +592,16 @@ android {
     }.get()
     buildConfigString("WEBP_COMMIT", webpGit.commitHashShort)
     buildConfigString("WEBP_COMMIT_URL", webpGit.commitUrl)
+    val webpDecoder = layout.projectDirectory.file("jni/third_party/webp/src/dec/vp8i_dec.h").asFile
+    val webpDecoderHeader = requireFile(webpDecoder).readText()
+    val webpVersion = listOf("MAJ", "MIN", "REV").joinToString(".") { part ->
+      Regex("^#define DEC_${part}_VERSION (\\d+)$", RegexOption.MULTILINE)
+        .find(webpDecoderHeader)
+        ?.groupValues
+        ?.get(1)
+        ?: fatal("WebP version not found!")
+    }
+    buildConfigString("WEBP_VERSION", webpVersion)
 
     // Set application version
 
