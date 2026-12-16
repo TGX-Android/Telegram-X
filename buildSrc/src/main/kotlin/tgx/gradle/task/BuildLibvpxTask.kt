@@ -110,6 +110,25 @@ abstract class BuildLibvpxTask : BuildNativeLibraryTask() {
       "bin/clang++"
     )).toPosixPath()} --target=${ndkAbi}${androidApiLevel}"
     val cppFlags = cFlags.joinToString(" ")
+    val nasm = if (abi == "x86" || abi == "x86_64") {
+      File(resolveBinary("nasm", msys2Dir)).toPosixPath()
+    } else {
+      null
+    }
+    // configure checks nasm by readelf, which the NDK has as llvm-readelf: a script, as a copy
+    // wouldn't find the NDK's libc++ by its rpath
+    val readelfDir = if (nasm != null) {
+      createEmptyDir(fs, temporaryDir.resolve("readelf")).also { dir ->
+        val llvmReadelf = requireFile(prebuilt.resolveNdkBinary("bin/llvm-readelf"))
+        val readelf = dir.resolve("readelf")
+        writeToFile(readelf) { sh ->
+          sh.append("#!/bin/sh\nexec \"${llvmReadelf.toPosixPath()}\" \"\$@\"\n")
+        }
+        readelf.setExecutable(true)
+      }
+    } else {
+      null
+    }
     val env = mapOf(
       "CFLAGS" to cppFlags,
       "CPPFLAGS" to cppFlags,
@@ -117,6 +136,7 @@ abstract class BuildLibvpxTask : BuildNativeLibraryTask() {
       "LDFLAGS" to ldFlags.joinToString(" "),
 
       PATH to arrayOf(
+        readelfDir?.absolutePath,
         requireDir(
           prebuilt.resolve("bin")
         ).absolutePath,
@@ -129,16 +149,13 @@ abstract class BuildLibvpxTask : BuildNativeLibraryTask() {
       ).toPosixPath(),
 
       "CC" to cc,
-      "AS" to "$cc -c", // libvpx/build/make/configure.sh:1179
+      "AS" to (nasm ?: "$cc -c"), // libvpx/build/make/configure.sh:1179
       "LD" to cc,
 
       "CXX" to cxx,
       "CPP" to cxx,
 
       "ASFLAGS" to "-D__ANDROID__",
-      "YASM" to requireFile(
-        prebuilt.resolveNdkBinary("bin/yasm")
-      ).toPosixPath(),
 
       "STRIP" to requireFile(
         prebuilt.resolveNdkBinary("bin/llvm-strip")
@@ -198,7 +215,6 @@ abstract class BuildLibvpxTask : BuildNativeLibraryTask() {
           "--prefix=${output.toPosixPath()}",
           "--target=${libvpxTarget}",
           *extraParams.toTypedArray(),
-          "--as=auto",
           "--disable-docs",
           "--enable-pic",
           "--enable-static",

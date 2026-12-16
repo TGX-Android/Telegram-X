@@ -31,7 +31,7 @@ This is the complete source code and the build instructions for the official alt
 * [Homebrew](https://brew.sh)
 * git with LFS: `$ brew install git git-lfs && git lfs install`
 * JDK: `$ brew install openjdk@25`
-* nasm, which assembles FFmpeg for x86_64: `$ brew install nasm`
+* nasm, which assembles code for x86 and x86_64: `$ brew install nasm`
 * [rustup](https://rustup.rs), then Rust of `version.rust` of `version.properties` with targets of Android: `$ scripts/setup-rust.sh`, which prints `rust.dir` for `local.properties`
 
 #### Ubuntu
@@ -39,7 +39,7 @@ This is the complete source code and the build instructions for the official alt
 * git with LFS: `# apt install git git-lfs`
 * Run `$ git lfs install` if you just installed `git-lfs`
 * JDK: `# apt install openjdk-25-jdk`
-* nasm, which assembles FFmpeg for x86_64: `# apt install nasm`
+* nasm, which assembles code for x86 and x86_64: `# apt install nasm`
 * rustup, and gcc to link build scripts of Rust and to build the weights of Opus: `# apt install rustup gcc`, then Rust of `version.rust` of `version.properties` with targets of Android: `$ scripts/setup-rust.sh`, which prints `rust.dir` for `local.properties`. Run it again after a change of `version.rust`
 * If multiple JDK versions are installed:<br/>`# update-java-alternatives --list`<br/>`# update-java-alternatives --set java-1.25.0-openjdk-amd64` (or other compatible version)
 
