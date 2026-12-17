@@ -99,20 +99,49 @@
     'Worker', 'SharedWorker', 'ServiceWorker', 'BroadcastChannel', 'SharedArrayBuffer',
     'Audio', 'AudioContext', 'webkitAudioContext', 'OfflineAudioContext', 'MediaSource',
     'RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription',
-    'RTCIceCandidate', 'WebAssembly', 'Notification', 'PaymentRequest'
+    'RTCIceCandidate', 'WebAssembly', 'Notification', 'PaymentRequest', 'WebTransport',
+    'OffscreenCanvas', 'WebGLRenderingContext', 'WebGL2RenderingContext',
+    'webkitOfflineAudioContext', 'MediaRecorder', 'ManagedMediaSource', 'ImageCapture',
+    'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver', 'VideoEncoder', 'VideoDecoder',
+    'AudioEncoder', 'AudioDecoder', 'ImageDecoder', 'speechSynthesis', 'SpeechSynthesisUtterance',
+    'SpeechRecognition', 'webkitSpeechRecognition', 'FontFace', 'queryLocalFonts', 'styleMedia',
+    'EyeDropper', 'PresentationRequest',
+    'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'getScreenDetails'
   ];
   var navigatorProperties = [
     'serviceWorker', 'clipboard', 'geolocation', 'mediaDevices', 'usb', 'bluetooth', 'hid',
-    'serial', 'nfc', 'credentials', 'share', 'wakeLock', 'storage', 'locks', 'xr'
+    'serial', 'nfc', 'credentials', 'share', 'wakeLock', 'storage', 'locks', 'xr', 'gpu',
+    'mediaCapabilities', 'connection', 'permissions', 'presentation', 'keyboard', 'contacts',
+    'devicePosture', 'webkitTemporaryStorage', 'webkitPersistentStorage'
   ];
   var navigatorFunctions = [
-    'sendBeacon', 'vibrate', 'getUserMedia', 'webkitGetUserMedia', 'registerProtocolHandler'
+    'sendBeacon', 'vibrate', 'getUserMedia', 'webkitGetUserMedia', 'registerProtocolHandler',
+    'getBattery', 'getGamepads', 'requestMediaKeySystemAccess', 'getInstalledRelatedApps'
   ];
-  var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog'];
+  var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog',
+    'matchMedia'];
   var frameTypes = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
   // The same on every phone, as the user agent that the app gives carriers
   var navigatorValues = [
     ['platform', 'Linux armv81'], ['hardwareConcurrency', 8], ['deviceMemory', 8]
+  ];
+  var objectValues = [
+    ['screen', 'width', 412], ['screen', 'height', 915], ['screen', 'availWidth', 412],
+    ['screen', 'availHeight', 915], ['screen', 'colorDepth', 24], ['screen', 'pixelDepth', 24],
+    ['document', 'fonts'], ['performance', 'memory']
+  ];
+  var prototypeValues = [
+    ['HTMLCanvasElement', 'getContext', returnNull],
+    ['HTMLCanvasElement', 'toDataURL', function () {
+      return 'data:,';
+    }],
+    ['HTMLCanvasElement', 'toBlob', function () {
+    }],
+    ['HTMLCanvasElement', 'transferControlToOffscreen', returnNull],
+    ['Document', 'getCSSCanvasContext', returnNull],
+    ['HTMLMediaElement', 'canPlayType', function () {
+      return '';
+    }]
   ];
   var data = w.navigator.userAgentData;
   if (data && data.brands && w.Promise) {
@@ -177,6 +206,19 @@
     for (i = 0; i < navigatorValues.length; i++) {
       if (navigatorValues[i][0] in navigator) {
         remove(navigator, navigatorValues[i][0], navigatorValues[i][1]);
+      }
+    }
+    remove(realm, 'devicePixelRatio', 2.625);
+    for (i = 0; i < objectValues.length; i++) {
+      var object = realm[objectValues[i][0]];
+      if (object && objectValues[i][1] in object) {
+        remove(object, objectValues[i][1], objectValues[i][2]);
+      }
+    }
+    for (i = 0; i < prototypeValues.length; i++) {
+      var owner = realm[prototypeValues[i][0]];
+      if (owner && owner.prototype) {
+        remove(owner.prototype, prototypeValues[i][1], prototypeValues[i][2]);
       }
     }
     remove(realm.document, 'cookie', '');
