@@ -15,6 +15,7 @@
   var defineProperty = Object.defineProperty;
   var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   var getPrototypeOf = Object.getPrototypeOf;
+  var getOwnPropertyNames = Object.getOwnPropertyNames;
   var freeze = Object.freeze;
   var injected = w[injectedName];
   // The bridge exists only in the top document; the object of addJavascriptInterface stays
@@ -38,6 +39,18 @@
   }
   meta('Content-Security-Policy', policy);
   meta('x-dns-prefetch-control', 'off');
+  // Parsed before this script, so also before the policy that refuses inline styles
+  if (document.documentElement) {
+    document.documentElement.removeAttribute('style');
+  }
+  // A carrier is never seen, so nothing of its page is laid out: it measures neither fonts nor the
+  // screen
+  try {
+    var hidden = new w.CSSStyleSheet();
+    hidden.replaceSync(':root { display: none !important; }');
+    document.adoptedStyleSheets = [hidden];
+  } catch (e) {
+  }
 
   // The policy that lets the page's strings into the DOM, but no javascript: URL, which would run
   // in a frame of about:blank, e.g. in a shadow root that no sweep sees
@@ -61,6 +74,7 @@
   // Taken before the page runs, so that it can't change what the sweep below calls
   var uncurry = Function.prototype.bind.bind(Function.prototype.call);
   var applyOf = uncurry(Function.prototype.apply);
+  var textIndex = uncurry(String.prototype.indexOf);
   function getterOf(owner, property) {
     var descriptor = owner && getOwnPropertyDescriptor(owner, property);
     return descriptor && descriptor.get ? uncurry(descriptor.get) : null;
@@ -74,9 +88,17 @@
       if (owner !== target && !getOwnPropertyDescriptor(owner, property)) {
         continue;
       }
+      // Without a value, as where it isn't supported: not in the object, or undefined where it
+      // can't be deleted
+      try {
+        if (value === undefined && delete owner[property]) {
+          continue;
+        }
+      } catch (e) {
+      }
       try {
         defineProperty(owner, property, {
-          get: value === undefined ? unavailable : function () {
+          get: function () {
             return value;
           },
           set: function () {
@@ -94,6 +116,55 @@
   function returnNull() {
     return null;
   }
+  function returnZero() {
+    return 0;
+  }
+  function doNothing() {
+  }
+  var resolved = w.Promise && w.Promise.resolve.bind(w.Promise);
+  var Rect = w.DOMRect;
+  var Point = w.DOMPoint;
+  function zeroRect() {
+    return Rect ? new Rect() :
+      {x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0};
+  }
+  function zeroPoint() {
+    return Point ? new Point() : {x: 0, y: 0};
+  }
+  function noRects() {
+    var list = [];
+    list.item = returnNull;
+    return list;
+  }
+  function noMatch(query) {
+    return {
+      matches: false, media: '' + query, onchange: null, addListener: doNothing,
+      removeListener: doNothing, addEventListener: doNothing, removeEventListener: doNothing,
+      dispatchEvent: returnFalse
+    };
+  }
+  // Inline styles of every element go to one of no document, so that the page can't show the
+  // document or read media queries by if()
+  var looseStyle = document.createElement('div').style;
+  var addListener = w.addEventListener;
+  var stopImmediately = uncurry(w.Event.prototype.stopImmediatePropagation);
+  function stopEvent(event) {
+    stopImmediately(event);
+  }
+  function lockList(owner, property) {
+    if (owner && getOwnPropertyDescriptor(owner, property)) {
+      try {
+        defineProperty(owner, property, {
+          get: function () {
+            return [];
+          },
+          set: doNothing,
+          configurable: false
+        });
+      } catch (e) {
+      }
+    }
+  }
   var realmProperties = [
     'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'openDatabase',
     'Worker', 'SharedWorker', 'ServiceWorker', 'BroadcastChannel', 'SharedArrayBuffer',
@@ -105,22 +176,28 @@
     'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver', 'VideoEncoder', 'VideoDecoder',
     'AudioEncoder', 'AudioDecoder', 'ImageDecoder', 'speechSynthesis', 'SpeechSynthesisUtterance',
     'SpeechRecognition', 'webkitSpeechRecognition', 'FontFace', 'queryLocalFonts', 'styleMedia',
-    'EyeDropper', 'PresentationRequest', 'CSSStyleSheet', 'ReportingObserver',
-    'onsecuritypolicyviolation',
-    'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'getScreenDetails'
+    'EyeDropper', 'PresentationRequest', 'ReportingObserver', 'KeyframeEffect',
+    'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'getScreenDetails',
+    'getComputedStyle', 'PerformanceObserver', 'PerformanceObserverEntryList', 'ResizeObserver',
+    'ResizeObserverEntry', 'IntersectionObserver', 'IntersectionObserverEntry', 'ShadowRealm',
+    'documentPictureInPicture', 'cookieStore', 'CookieStore', 'sharedStorage', 'SharedStorage',
+    'webkitRequestFileSystem', 'webkitResolveLocalFileSystemURL', 'requestFileSystem',
+    'XMLHttpRequest', 'XMLHttpRequestUpload'
   ];
   var navigatorProperties = [
     'serviceWorker', 'clipboard', 'geolocation', 'mediaDevices', 'usb', 'bluetooth', 'hid',
     'serial', 'nfc', 'credentials', 'share', 'wakeLock', 'storage', 'locks', 'xr', 'gpu',
     'mediaCapabilities', 'connection', 'permissions', 'presentation', 'keyboard', 'contacts',
-    'devicePosture', 'webkitTemporaryStorage', 'webkitPersistentStorage'
+    'devicePosture', 'webkitTemporaryStorage', 'webkitPersistentStorage', 'getBattery',
+    'getGamepads', 'requestMediaKeySystemAccess', 'getInstalledRelatedApps', 'storageBuckets',
+    'joinAdInterestGroup', 'leaveAdInterestGroup', 'runAdAuction',
+    'clearOriginJoinedAdInterestGroups',
+    'updateAdInterestGroups', 'createAuctionNonce', 'getInterestGroupAdAuctionData'
   ];
   var navigatorFunctions = [
-    'sendBeacon', 'vibrate', 'getUserMedia', 'webkitGetUserMedia', 'registerProtocolHandler',
-    'getBattery', 'getGamepads', 'requestMediaKeySystemAccess', 'getInstalledRelatedApps'
+    'sendBeacon', 'vibrate', 'getUserMedia', 'webkitGetUserMedia', 'registerProtocolHandler'
   ];
-  var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog',
-    'matchMedia'];
+  var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog'];
   var frameTypes = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
   // The same on every phone, as the user agent that the app gives carriers
   var navigatorValues = [
@@ -143,14 +220,50 @@
     ['HTMLMediaElement', 'canPlayType', function () {
       return '';
     }],
-    // Media queries and the density of the screen: sheets that a script makes, the source that
-    // srcset, picture and video chose, and the reports of what CSP refused, which name it
-    ['CSSStyleSheet', 'insertRule'], ['CSSStyleSheet', 'addRule'], ['CSSStyleSheet', 'replace'],
-    ['CSSStyleSheet', 'replaceSync'], ['Document', 'adoptedStyleSheets'],
-    ['ShadowRoot', 'adoptedStyleSheets'], ['HTMLImageElement', 'currentSrc', ''],
+    ['CSSStyleSheet', 'insertRule', returnZero], ['CSSStyleSheet', 'addRule', function () {
+      return -1;
+    }],
+    ['CSSStyleSheet', 'replace', function () {
+      return resolved ? resolved(this) : undefined;
+    }],
+    ['CSSStyleSheet', 'replaceSync', doNothing], ['HTMLImageElement', 'currentSrc', ''],
     ['HTMLMediaElement', 'currentSrc', ''], ['ResizeObserverEntry', 'devicePixelContentBoxSize'],
-    ['Document', 'onsecuritypolicyviolation'], ['HTMLElement', 'onsecuritypolicyviolation'],
-    ['SVGElement', 'onsecuritypolicyviolation'], ['MathMLElement', 'onsecuritypolicyviolation']
+    ['HTMLElement', 'style', looseStyle], ['SVGElement', 'style', looseStyle],
+    ['MathMLElement', 'style', looseStyle], ['HTMLElement', 'attributeStyleMap'],
+    ['SVGElement', 'attributeStyleMap'], ['MathMLElement', 'attributeStyleMap'],
+    ['Element', 'animate'],
+    ['Element', 'computedStyleMap'], ['Document', 'browsingTopics'],
+    ['Document', 'hasStorageAccess'], ['Document', 'requestStorageAccess'],
+    ['Document', 'hasPrivateToken'], ['Document', 'hasRedemptionRecord'],
+    ['Performance', 'onresourcetimingbufferfull'],
+    ['Performance', 'setResourceTimingBufferSize', doNothing],
+    ['Element', 'getBoundingClientRect', zeroRect], ['Element', 'getClientRects', noRects],
+    ['Range', 'getBoundingClientRect', zeroRect], ['Range', 'getClientRects', noRects],
+    ['HTMLElement', 'offsetLeft', 0], ['HTMLElement', 'offsetTop', 0],
+    ['HTMLElement', 'offsetWidth', 0], ['HTMLElement', 'offsetHeight', 0],
+    ['HTMLElement', 'offsetParent', null], ['Element', 'clientLeft', 0],
+    ['Element', 'clientTop', 0], ['Element', 'clientWidth', 0], ['Element', 'clientHeight', 0],
+    ['Element', 'scrollLeft', 0], ['Element', 'scrollTop', 0], ['Element', 'scrollWidth', 0],
+    ['Element', 'scrollHeight', 0],
+    ['Document', 'elementFromPoint', returnNull], ['Document', 'elementsFromPoint', noRects],
+    ['ShadowRoot', 'elementFromPoint', returnNull], ['ShadowRoot', 'elementsFromPoint', noRects],
+    ['Document', 'caretPositionFromPoint', returnNull],
+    ['Document', 'caretRangeFromPoint', returnNull], ['SVGGraphicsElement', 'getBBox', zeroRect],
+    ['SVGTextContentElement', 'getComputedTextLength', returnZero],
+    ['SVGTextContentElement', 'getSubStringLength', returnZero],
+    ['SVGTextContentElement', 'getExtentOfChar', zeroRect],
+    ['SVGTextContentElement', 'getStartPositionOfChar', zeroPoint],
+    ['SVGTextContentElement', 'getEndPositionOfChar', zeroPoint],
+    ['SVGGeometryElement', 'getTotalLength', returnZero],
+    ['SVGGeometryElement', 'getPointAtLength', zeroPoint],
+    ['SVGGeometryElement', 'isPointInFill', returnFalse],
+    ['SVGGeometryElement', 'isPointInStroke', returnFalse],
+    ['SVGLength', 'value', 0], ['SVGLength', 'convertToSpecifiedUnits', doNothing],
+    ['SVGGraphicsElement', 'getCTM', returnNull],
+    ['SVGGraphicsElement', 'getScreenCTM', returnNull],
+    ['SVGTextContentElement', 'getCharNumAtPosition', function () {
+      return -1;
+    }]
   ];
   var data = w.navigator.userAgentData;
   if (data && data.brands && w.Promise) {
@@ -199,7 +312,6 @@
       delete realm[injectedName];
     } catch (e) {
     }
-    // Before the types themselves go, e.g. CSSStyleSheet
     for (i = 0; i < prototypeValues.length; i++) {
       var owner = realm[prototypeValues[i][0]];
       if (owner && owner.prototype) {
@@ -208,6 +320,12 @@
     }
     for (i = 0; i < realmProperties.length; i++) {
       remove(realm, realmProperties[i]);
+    }
+    var globals = getOwnPropertyNames(realm);
+    for (i = 0; i < globals.length; i++) {
+      if (textIndex(globals[i], 'RTC') === 0 || textIndex(globals[i], 'webkitRTC') === 0) {
+        remove(realm, globals[i]);
+      }
     }
     var navigator = realm.navigator;
     for (i = 0; i < navigatorProperties.length; i++) {
@@ -219,6 +337,7 @@
     for (i = 0; i < realmFunctions.length; i++) {
       remove(realm, realmFunctions[i], returnNull);
     }
+    remove(realm, 'matchMedia', noMatch);
     for (i = 0; i < navigatorValues.length; i++) {
       if (navigatorValues[i][0] in navigator) {
         remove(navigator, navigatorValues[i][0], navigatorValues[i][1]);
@@ -232,6 +351,14 @@
       }
     }
     remove(realm.document, 'cookie', '');
+    lockList(realm.Document && realm.Document.prototype, 'adoptedStyleSheets');
+    lockList(realm.ShadowRoot && realm.ShadowRoot.prototype, 'adoptedStyleSheets');
+    // A refusal of CSP names the source that srcset, picture or video chose; first, so before every
+    // listener of the page, also of attributes
+    try {
+      applyOf(addListener, realm, ['securitypolicyviolation', stopEvent, true]);
+    } catch (e) {
+    }
     for (i = 0; i < frameTypes.length; i++) {
       var type = realm[frameTypes[i]];
       if (type) {
@@ -568,23 +695,51 @@
       });
     }
     watch(document);
-    var eventTarget = w.EventTarget && w.EventTarget.prototype;
-    var addListener = eventTarget && eventTarget.addEventListener;
-    if (addListener) {
-      defineProperty(eventTarget, 'addEventListener', {
-        value: function (type) {
-          var args = ['' + type];
-          if (args[0] === 'securitypolicyviolation') {
-            return;
+    // A media query or the density chooses what a preload by media, srcset, picture or a source of
+    // video loads, even refused: neither the timing of loads nor the events of those elements tell
+    var entryTypeOf = w.PerformanceEntry && getterOf(w.PerformanceEntry.prototype, 'entryType');
+    var wrapEntries = function (method) {
+      var prototype = w.Performance && w.Performance.prototype;
+      var original = prototype && getOwnPropertyDescriptor(prototype, method);
+      if (!original || typeof original.value !== 'function' || !entryTypeOf) {
+        return;
+      }
+      var call = original.value;
+      defineProperty(prototype, method, {
+        value: function () {
+          var all = applyOf(call, this, arguments);
+          var kept = [];
+          for (var i = 0; i < all.length; i++) {
+            if (entryTypeOf(all[i]) !== 'resource') {
+              add(kept, all[i]);
+            }
           }
-          for (var i = 1; i < arguments.length; i++) {
-            add(args, arguments[i]);
-          }
-          return applyOf(addListener, this, args);
+          return kept;
         },
         writable: false,
-        configurable: false
+        configurable: false,
+        enumerable: original.enumerable
       });
+    };
+    wrapEntries('getEntries');
+    wrapEntries('getEntriesByType');
+    wrapEntries('getEntriesByName');
+    var tagNameOf = getterOf(elementPrototype, 'tagName');
+    var stopLoads = function (event) {
+      try {
+        var name = tagNameOf ? tagNameOf(targetOf(event)) : '';
+        if (name === 'LINK' || name === 'SOURCE') {
+          stopImmediately(event);
+        }
+      } catch (e) {
+      }
+    };
+    // A load doesn't reach the window, an error comes there first
+    listen(document, 'load', stopLoads, true);
+    try {
+      listen(w, 'error', stopLoads, true);
+    } catch (e) {
+      w.addEventListener('error', stopLoads, true);
     }
   } catch (e) {
     // An engine without some of it still gets the bridge below
