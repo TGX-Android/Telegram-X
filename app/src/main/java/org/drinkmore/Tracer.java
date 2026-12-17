@@ -31,6 +31,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Locale;
 
+import tgx.td.Td;
+
 @SuppressWarnings("unused")
 public class Tracer {
   static String format (String message) {
@@ -49,6 +51,14 @@ public class Tracer {
     } while (true);
   }
 
+  private static void addTopFrame (Throwable throwable, String methodName, int line) {
+    StackTraceElement[] elements = throwable.getStackTrace();
+    StackTraceElement[] newElements = new StackTraceElement[elements.length + 1];
+    System.arraycopy(elements, 0, newElements, 1, elements.length);
+    newElements[0] = new StackTraceElement("org.drinkmore.Tracer", methodName, "Tracer.java", line);
+    throwable.setStackTrace(newElements);
+  }
+
   private static void throwError (Throwable throwable) {
     Settings.instance().pmc().apply(); // Release any locks
 
@@ -57,11 +67,7 @@ public class Tracer {
     if (throwable instanceof RuntimeException) {
       throw (RuntimeException) throwable;
     }
-    StackTraceElement[] elements = throwable.getStackTrace();
-    StackTraceElement[] newElements = new StackTraceElement[elements.length + 1];
-    System.arraycopy(elements, 0, newElements, 1, elements.length);
-    newElements[0] = new StackTraceElement("org.drinkmore.Tracer", "throwError", "Tracer.java", 50);
-    throwable.setStackTrace(newElements);
+    addTopFrame(throwable, "throwError", 50);
     RuntimeException exception = new RuntimeException(format(throwable.getClass().getSimpleName() + ": " + throwable.getMessage()), throwable.getCause());
     exception.setStackTrace(throwable.getStackTrace());
     throw exception;
@@ -150,13 +156,31 @@ public class Tracer {
       .accountId(tdlib != null ? tdlib.accountId() : TdlibAccount.NO_ID)
       .flags(Crash.Flags.SOURCE_TDLIB_PARAMETERS)
     );
+    Throwable t = new TdlibLaunchError(message);
     if (stackTrace != null) {
-      Throwable t = new TdlibLaunchError(message);
       t.setStackTrace(stackTrace);
-      onFatalError(t, Cause.TDLIB_HANDLER_ERROR);
-    } else {
-      onFatalError(new TdlibLaunchError(message), Cause.TDLIB_HANDLER_ERROR);
     }
+    // Google Play doesn't show messages of exceptions, so the kind of the error is a frame
+    addTopFrame(t, getTdlibErrorKind(error), -1);
+    onFatalError(t, Cause.TDLIB_HANDLER_ERROR);
+  }
+
+  static String getTdlibErrorKind (TdApi.Error error) {
+    String message = error.message;
+    if (Td.isDiskFullError(message)) {
+      return "tdlibDiskFull";
+    }
+    if (message.contains("malformed") || message.contains("is not a database") ||
+      message.contains("corrupt schema") || message.contains("corrupt database")) {
+      return "tdlibDatabaseCorrupted";
+    }
+    if (message.contains("Can't lock file") || message.contains("is locked")) {
+      return "tdlibFileLocked";
+    }
+    if (message.contains("Wrong database encryption key")) {
+      return "tdlibWrongEncryptionKey";
+    }
+    return "tdlibOtherError";
   }
 
   public static void onTdlibHandlerError (Throwable throwable) {
