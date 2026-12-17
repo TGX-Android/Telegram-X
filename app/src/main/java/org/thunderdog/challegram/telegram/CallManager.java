@@ -190,7 +190,8 @@ public class CallManager implements GlobalCallListener, UI.StateListener {
       Intents.REQUEST_CODE_CALL_SCREEN, callIntent, reusableFlags);
     PendingIntent fullScreenAction = PendingIntent.getActivity(context,
       Intents.REQUEST_CODE_CALL_FULL_SCREEN, callIntent, callFlags);
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && declineAction != null &&
+      answerAction != null) {
       // Only this style rings at the volume of calls; posted without it if the system refuses it
       Bitmap icon = user != null && !isLocked ? TdlibNotificationUtils.buildLargeIcon(tdlib,
         ChatId.fromUserId(user.id), user.profilePhoto != null ? user.profilePhoto.small : null,
@@ -217,11 +218,15 @@ public class CallManager implements GlobalCallListener, UI.StateListener {
     Notification.Builder builder = newIncomingCallBuilder(context, channelId, tdlib, user,
       isLocked, screenAction, fullScreenAction)
       .setContentText(isLocked ? Lang.getString(R.string.CallUnlockToAnswer) :
-        user != null ? TD.getUserName(user) : null)
-      .addAction(R.drawable.round_call_end_24_white, Lang.getString(R.string.DeclineCall),
-        declineAction)
-      .addAction(R.drawable.round_call_24_white,
+        user != null ? TD.getUserName(user) : null);
+    if (declineAction != null) {
+      builder.addAction(R.drawable.round_call_end_24_white, Lang.getString(R.string.DeclineCall),
+        declineAction);
+    }
+    if (answerAction != null) {
+      builder.addAction(R.drawable.round_call_24_white,
         Lang.getString(isLocked ? R.string.CallUnlock : R.string.AnswerCall), answerAction);
+    }
     manager.notify(TdlibNotificationManager.ID_FOREGROUND_INCOMING_CALL_NOTIFICATION,
       newIncomingCallNotification(builder));
   }
