@@ -39,6 +39,8 @@ fun hasWebProxyProfiles(): Boolean = false
 
 fun setWebProxyProfile(webView: WebView, name: String): Boolean = false
 
+fun hideWebProxyMarkers(@Suppress("UNUSED_PARAMETER") settings: WebSettings) = Unit
+
 fun webProxyProfileNames(prefix: String): List<String> = emptyList()
 
 fun deleteWebProxyProfile(name: String) = Unit

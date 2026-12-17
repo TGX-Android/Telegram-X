@@ -4,11 +4,14 @@
 package tgx.flavor
 
 import android.content.Context
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.ScriptHandler
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -53,6 +56,24 @@ fun setWebProxyProfile(webView: WebView, name: String): Boolean {
   WebViewCompat.setProfile(webView, name)
   cookies.setAcceptThirdPartyCookies(webView, false)
   return true
+}
+
+fun hideWebProxyMarkers(settings: WebSettings) {
+  if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+    WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+  }
+  if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+    val metadata = WebSettingsCompat.getUserAgentMetadata(settings)
+    val brands = metadata.brandVersionList.map {
+      UserAgentMetadata.BrandVersion.Builder(it).setFullVersion(it.majorVersion + ".0.0.0").build()
+    }
+    val generic = UserAgentMetadata.Builder(metadata)
+      .setBrandVersionList(brands)
+      .setPlatformVersion("10.0.0")
+      .setModel("")
+    metadata.fullVersion?.let { generic.setFullVersion(it.substringBefore('.') + ".0.0.0") }
+    WebSettingsCompat.setUserAgentMetadata(settings, generic.build())
+  }
 }
 
 fun webProxyProfileNames(prefix: String): List<String> {

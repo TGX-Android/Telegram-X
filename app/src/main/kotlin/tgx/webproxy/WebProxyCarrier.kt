@@ -58,7 +58,7 @@ class WebProxyCarrier(
 
   private val webView = WebView(context.applicationContext)
   private val hasProfile = tgx.flavor.setWebProxyProfile(webView, profile)
-  private val userAgent = webView.settings.userAgentString
+  private val userAgent = genericUserAgent(webView.settings.userAgentString)
   /** Old WebView: the hardening that the app puts at the start of the document of the bridge */
   @Volatile private var documentScript: String? = null
   private val isDocumentRequested = AtomicBoolean()
@@ -255,6 +255,8 @@ class WebProxyCarrier(
 
   @SuppressLint("SetJavaScriptEnabled")
   private fun configure(settings: WebSettings) {
+    settings.userAgentString = userAgent
+    tgx.flavor.hideWebProxyMarkers(settings)
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = false
     @Suppress("DEPRECATION")
@@ -554,6 +556,15 @@ class WebProxyCarrier(
     private val PLACEHOLDER = Regex("__[A-Z]+__")
     private val DOCTYPE = Regex("^\\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE)
     private val CHARSET = Regex("charset=([^;]+)", RegexOption.IGNORE_CASE)
+    private val PLATFORM = Regex("\\(.*?\\)(?= AppleWebKit/)")
+    private val CHROME_VERSION = Regex("Chrome/(\\d+)[.\\d]*")
+
+    private fun genericUserAgent(original: String): String {
+      // As Chrome's reduced one, the same on every phone: no model, build or minor versions
+      val platform = if ("; wv)" in original) "Linux; Android 10; K; wv" else "Linux; Android 10; K"
+      return original.replaceFirst(PLATFORM, "($platform)")
+        .replace(CHROME_VERSION) { "Chrome/${it.groupValues[1]}.0.0.0" }
+    }
 
     private fun policy(address: CarrierAddress): String {
       // Also for WebSockets; a path matches as a prefix only with a slash at its end
