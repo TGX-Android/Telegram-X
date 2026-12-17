@@ -1251,6 +1251,7 @@ dependencies {
   flavorImplementation(
     libs.google.play.integrity.legacy,
     libs.google.play.integrity.lollipop,
+    libs.google.play.integrity.marshmallow,
     libs.google.play.integrity.latest
   )
   // ReCaptcha: https://cloud.google.com/recaptcha/docs/release-notes
