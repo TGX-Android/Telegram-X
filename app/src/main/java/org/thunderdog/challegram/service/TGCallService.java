@@ -389,7 +389,11 @@ public class TGCallService extends Service implements
     }
     Log.v(Log.TAG_VOIP, "TGCallService.onCreate");
     callInitialized = true;
-    opusDnnWeights = VoIP.readOpusDnnWeightsInBackground();
+    opusDnnWeights = VoIP.readOpusDnnWeightsInBackground(weights -> {
+      if (opusDnnWeights == weights) {
+        checkInitiated();
+      }
+    });
     AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
     try {
       if (cpuWakelock == null) {
@@ -1915,6 +1919,10 @@ public class TGCallService extends Service implements
     }
 
     if (call == null || call.state.getConstructor() != TdApi.CallStateReady.CONSTRUCTOR || !callInitialized || tdlib == null) {
+      return;
+    }
+    if (opusDnnWeights != null && !opusDnnWeights.isDone()) {
+      // Again when they're read, see initCall
       return;
     }
 

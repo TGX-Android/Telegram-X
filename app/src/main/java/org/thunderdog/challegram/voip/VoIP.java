@@ -27,8 +27,8 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.N;
-import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.telegram.Tdlib;
+import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.AppContext;
 import org.thunderdog.challegram.voip.annotation.CallNetworkType;
 
@@ -51,6 +51,7 @@ import me.vkryl.core.ArrayUtils;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.Filter;
+import me.vkryl.core.lambda.RunnableData;
 import tgx.flavor.Flavor;
 import tgx.td.Td;
 
@@ -371,17 +372,32 @@ public class VoIP {
     }
   }
 
-  public static @Nullable Future<byte[]> readOpusDnnWeightsInBackground () {
+  public static @Nullable Future<byte[]> readOpusDnnWeightsInBackground (
+    RunnableData<Future<byte[]>> onRead
+  ) {
     if (!BuildConfig.CALLS_AVAILABLE) {
       return null;
     }
-    FutureTask<byte[]> task = new FutureTask<>(VoIP::readOpusDnnWeights);
-    Background.instance().post(task);
+    FutureTask<byte[]> task = new FutureTask<>(VoIP::readOpusDnnWeights) {
+      @Override
+      protected void done () {
+        UI.post(() -> onRead.runWithData(this));
+      }
+    };
+    new Thread(task, "OpusDnnWeights").start();
     return task;
   }
 
-  private static @Nullable byte[] awaitOpusDnnWeights (@Nullable Future<byte[]> weights) {
+  private static @Nullable byte[] getOpusDnnWeightsIfRead (@Nullable Future<byte[]> weights) {
     if (weights == null) {
+      return null;
+    }
+    if (!weights.isDone()) {
+      Log.w(
+        Log.TAG_VOIP,
+        "%s isn't read yet, the call goes without DRED",
+        BuildConfig.OPUS_DNN_WEIGHTS_ASSET
+      );
       return null;
     }
     try {
@@ -458,7 +474,7 @@ public class VoIP {
       isMicDisabled
     );
 
-    final byte[] opusDnnWeights = awaitOpusDnnWeights(opusDnnWeightsFuture);
+    final byte[] opusDnnWeights = getOpusDnnWeightsIfRead(opusDnnWeightsFuture);
 
     VoIPInstance tgcalls = null;
     for (String version : stateReady.protocol.libraryVersions) {
