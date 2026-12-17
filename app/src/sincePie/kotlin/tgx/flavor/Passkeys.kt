@@ -152,12 +152,24 @@ fun setPendingPasskey(
   }
   for (view in views) {
     view.pendingGetCredentialRequest = pendingRequest
+    view.removeOnAttachStateChangeListener(endAutofillOnDetach)
+    view.addOnAttachStateChangeListener(endAutofillOnDetach)
   }
   // Autofill takes the request when a field is entered, so a focused one is entered again
   val focused = views.firstOrNull { it.isFocused } ?: return
   val autofill = focused.context.getSystemService(android.view.autofill.AutofillManager::class.java)
   autofill?.cancel()
   autofill?.notifyViewEntered(focused)
+}
+
+// Android 15 to 17 throw when Autofill answers for a field gone from the window, e.g. under the
+// passcode shown on the way back from the passkey; a session ended first drops that answer
+private val endAutofillOnDetach = object : View.OnAttachStateChangeListener {
+  override fun onViewAttachedToWindow(view: View) = Unit
+
+  override fun onViewDetachedFromWindow(view: View) {
+    view.context.getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel()
+  }
 }
 
 private fun loginRequest(parameters: String, onlyImmediatelyAvailable: Boolean) =
