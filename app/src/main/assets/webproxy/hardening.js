@@ -43,14 +43,6 @@
   if (document.documentElement) {
     document.documentElement.removeAttribute('style');
   }
-  // A carrier is never seen, so nothing of its page is laid out: it measures neither fonts nor the
-  // screen
-  try {
-    var hidden = new w.CSSStyleSheet();
-    hidden.replaceSync(':root { display: none !important; }');
-    document.adoptedStyleSheets = [hidden];
-  } catch (e) {
-  }
 
   // The policy that lets the page's strings into the DOM, but no javascript: URL, which would run
   // in a frame of about:blank, e.g. in a shadow root that no sweep sees
@@ -176,7 +168,8 @@
     'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver', 'VideoEncoder', 'VideoDecoder',
     'AudioEncoder', 'AudioDecoder', 'ImageDecoder', 'speechSynthesis', 'SpeechSynthesisUtterance',
     'SpeechRecognition', 'webkitSpeechRecognition', 'FontFace', 'queryLocalFonts', 'styleMedia',
-    'EyeDropper', 'PresentationRequest', 'ReportingObserver', 'KeyframeEffect',
+    'EyeDropper', 'PresentationRequest', 'ReportingObserver', 'KeyframeEffect', 'customElements',
+    'CustomElementRegistry',
     'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'getScreenDetails',
     'getComputedStyle', 'PerformanceObserver', 'PerformanceObserverEntryList', 'ResizeObserver',
     'ResizeObserverEntry', 'IntersectionObserver', 'IntersectionObserverEntry', 'ShadowRealm',
@@ -198,7 +191,8 @@
     'sendBeacon', 'vibrate', 'getUserMedia', 'webkitGetUserMedia', 'registerProtocolHandler'
   ];
   var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog'];
-  var frameTypes = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
+  var frameTypes = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement',
+    'HTMLEmbedElement'];
   // The same on every phone, as the user agent that the app gives carriers
   var navigatorValues = [
     ['platform', 'Linux armv81'], ['hardwareConcurrency', 8], ['deviceMemory', 8]
@@ -231,12 +225,19 @@
     ['HTMLElement', 'style', looseStyle], ['SVGElement', 'style', looseStyle],
     ['MathMLElement', 'style', looseStyle], ['HTMLElement', 'attributeStyleMap'],
     ['SVGElement', 'attributeStyleMap'], ['MathMLElement', 'attributeStyleMap'],
-    ['Element', 'animate'],
+    ['Element', 'animate'], ['Element', 'createShadowRoot'], ['Element', 'webkitCreateShadowRoot'],
     ['Element', 'computedStyleMap'], ['Document', 'browsingTopics'],
     ['Document', 'hasStorageAccess'], ['Document', 'requestStorageAccess'],
     ['Document', 'hasPrivateToken'], ['Document', 'hasRedemptionRecord'],
     ['Performance', 'onresourcetimingbufferfull'],
     ['Performance', 'setResourceTimingBufferSize', doNothing],
+    ['HTMLLinkElement', 'import'], ['Document', 'customElementRegistry'],
+    ['Element', 'customElementRegistry'], ['ShadowRoot', 'customElementRegistry'],
+    // A written script runs inside the write, and open() erases the listeners below
+    ['HTMLDocument', 'write', doNothing], ['HTMLDocument', 'writeln', doNothing],
+    ['HTMLDocument', 'open', function () {
+      return this;
+    }],
     ['Element', 'getBoundingClientRect', zeroRect], ['Element', 'getClientRects', noRects],
     ['Range', 'getBoundingClientRect', zeroRect], ['Range', 'getClientRects', noRects],
     ['HTMLElement', 'offsetLeft', 0], ['HTMLElement', 'offsetTop', 0],
@@ -312,6 +313,14 @@
       delete realm[injectedName];
     } catch (e) {
     }
+    // A carrier is never seen, so nothing of its page is laid out: it measures neither fonts nor
+    // the screen
+    try {
+      var hidden = new realm.CSSStyleSheet();
+      hidden.replaceSync(':root { display: none !important; }');
+      realm.document.adoptedStyleSheets = [hidden];
+    } catch (e) {
+    }
     for (i = 0; i < prototypeValues.length; i++) {
       var owner = realm[prototypeValues[i][0]];
       if (owner && owner.prototype) {
@@ -364,9 +373,15 @@
       if (type) {
         remove(type.prototype, 'contentWindow', null);
         remove(type.prototype, 'contentDocument', null);
+        remove(type.prototype, 'getSVGDocument', returnNull);
       }
     }
+    // Nor from a frame to its element, whose tree the frame's code would reach, e.g. a closed
+    // shadow root
+    remove(realm, 'frameElement');
   }
+  // Before harden() takes it from every realm: the sweep's way from a realm to its frame
+  var frameElementOf = getterOf(w, 'frameElement');
   harden(w);
 
   // The script of the document start doesn't run in about:blank or where scripts are off, e.g.
@@ -382,15 +397,23 @@
       return node.nodeType;
     };
     var lengthOf = getterOf(w, 'length');
-    var frameElementOf = getterOf(w, 'frameElement');
     var countOf = getterOf(w.NodeList.prototype, 'length') || function (list) {
       return list.length;
     };
     var targetOf = getterOf(w.Event.prototype, 'target') || function (event) {
       return event.target;
     };
-    var contentOf = w.HTMLTemplateElement && getterOf(w.HTMLTemplateElement.prototype, 'content');
+    var contentOf = w.HTMLTemplateElement &&
+      (getterOf(w.HTMLTemplateElement.prototype, 'content') || function (node) {
+        // Before Chrome 43, a property of each template, which the page may replace
+        try {
+          return node.content;
+        } catch (e) {
+          return null;
+        }
+      });
     var elementPrototype = w.Element.prototype;
+    var shadowOf = getterOf(elementPrototype, 'shadowRoot');
     var queries = {
       1: uncurry(elementPrototype.querySelectorAll),
       9: uncurry(w.Document.prototype.querySelectorAll),
@@ -434,35 +457,45 @@
         return realm.frameElement;
       }
     };
-    var sweepRealm = function (realm, depth) {
+    var hardenRealms = function (realm, depth) {
       for (var i = lengthOfRealm(realm) - 1; i >= 0; i--) {
-        var child = realm[i];
-        var element = null;
         try {
-          element = frameElementOfRealm(child);
-        } catch (e) {
-        }
-        try {
+          var child = realm[i];
           harden(child);
           if (depth < 8) {
-            sweepRealm(child, depth + 1);
-          }
-        } catch (e) {
-        }
-        try {
-          if (element) {
-            removeFrame(element);
+            hardenRealms(child, depth + 1);
           }
         } catch (e) {
         }
       }
     };
+    var elementsOfRealms = function (realm) {
+      // Also of frames that no query finds; before harden() takes frameElement, which old engines
+      // give only by the property
+      var elements = [];
+      for (var i = lengthOfRealm(realm) - 1; i >= 0; i--) {
+        try {
+          var element = frameElementOfRealm(realm[i]);
+          if (element) {
+            add(elements, element);
+          }
+        } catch (e) {
+        }
+      }
+      return elements;
+    };
     var sweepIn = function (container) {
-      // Contents of templates too, each once
+      // Every tree whose nodes the page can reach, e.g. by the indexed setter of a select: open
+      // shadow roots and contents of templates too, each once
       var pending = [container];
       for (var next = 0; next < pending.length; next++) {
         var node = pending[next];
-        var type = nodeTypeOf(node);
+        var type;
+        try {
+          type = nodeTypeOf(node);
+        } catch (e) {
+          continue;
+        }
         var query = queries[type];
         if (!query) {
           continue;
@@ -471,6 +504,15 @@
         for (var i = countOf(found) - 1; i >= 0; i--) {
           removeFrame(found[i]);
         }
+        if (shadowOf) {
+          var hosts = query(node, '*');
+          for (var k = 0; k < countOf(hosts); k++) {
+            var root = shadowOf(hosts[k]);
+            if (root) {
+              add(pending, root);
+            }
+          }
+        }
         if (!contentOf) {
           continue;
         }
@@ -478,15 +520,22 @@
         for (var j = 0; j < countOf(templates); j++) {
           add(pending, contentOf(templates[j]));
         }
-        if (type === 1) {
-          try {
-            add(pending, contentOf(node));
-          } catch (e) {
-          }
+        if (type === 1 && isFrame(node, 'template')) {
+          add(pending, contentOf(node));
         }
       }
     };
     var sweep = function () {
+      var elements = [];
+      try {
+        elements = elementsOfRealms(w);
+      } catch (e) {
+      }
+      // Every realm hardened before any frame leaves, as a removal may run page code
+      try {
+        hardenRealms(w, 0);
+      } catch (e) {
+      }
       try {
         sweepIn(document);
         for (var i = 0; i < roots.length; i++) {
@@ -494,9 +543,11 @@
         }
       } catch (e) {
       }
-      try {
-        sweepRealm(w, 0);
-      } catch (e) {
+      for (var j = 0; j < elements.length; j++) {
+        try {
+          removeFrame(elements[j]);
+        } catch (e) {
+        }
       }
     };
     var sweepAround = function (node) {
@@ -534,24 +585,73 @@
     };
     var lowerCase = uncurry(String.prototype.toLowerCase);
     var indexOf = uncurry(String.prototype.indexOf);
-    var sliceOf = uncurry(String.prototype.slice);
-    var written = '';
-    var hasShadowRoot = function (text) {
-      // Also a part of the name of the attribute, which a script in the text may write before the
-      // rest of the text
-      var name = sliceOf(text, -6) === 'shadow' || indexOf(text, 'shadowr') >= 0 ||
-        indexOf(text, 'wroot') >= 0 || indexOf(text, 'rootmode') >= 0;
-      return name || indexOf(text, 'shadowroot') >= 0;
+    var createText = uncurry(w.Document.prototype.createTextNode);
+    var frameTags = ['<iframe', '<frame', '<object', '<embed', '<fencedframe', '<portal'];
+    var isNode = function (value) {
+      try {
+        return nodeTypeOf(value) > 0;
+      } catch (e) {
+        return false;
+      }
+    };
+    var isFrameNode = function (node) {
+      try {
+        return nodeTypeOf(node) === 1 && isFrame(node, frames);
+      } catch (e) {
+        return false;
+      }
+    };
+    var withoutFrames = function (args) {
+      // Else page code that runs inside the call, e.g. a script inserted with a frame, would reach
+      // its realm before the sweep after it
+      var safe = [];
+      for (var i = 0; i < args.length; i++) {
+        var value = args[i];
+        if (isFrameNode(value)) {
+          value = createText(document, '');
+        } else if (isNode(value)) {
+          try {
+            sweepIn(value);
+          } catch (e) {
+          }
+        }
+        add(safe, value);
+      }
+      return safe;
+    };
+    var textOf = function (value) {
+      // Parsing into the document runs no sweep before its end
+      var text = '' + value;
+      var lower = lowerCase(text);
+      for (var i = 0; i < frameTags.length; i++) {
+        if (indexOf(lower, frameTags[i]) >= 0) {
+          unavailable();
+        }
+      }
+      return text;
+    };
+    var checkText = function (index) {
+      return function (args) {
+        var texts = [];
+        for (var i = 0; i < args.length; i++) {
+          add(texts, i === index ? textOf(args[i]) : args[i]);
+        }
+        return texts;
+      };
     };
     var checkParsed = function (args) {
-      var texts = [];
-      for (var i = 0; i < args.length; i++) {
-        add(texts, i === 0 ? '' + args[i] : args[i]);
-      }
+      var texts = checkText(0)(args);
       if (texts.length && indexOf(lowerCase(texts[0]), 'shadowroot') >= 0) {
         unavailable();
       }
       return texts;
+    };
+    var checkCommand = function (args) {
+      var texts = [];
+      for (var i = 0; i < args.length; i++) {
+        add(texts, i === 0 ? '' + args[i] : args[i]);
+      }
+      return lowerCase(texts[0] || '') === 'inserthtml' ? checkText(2)(texts) : texts;
     };
     var startOf = w.Range && getterOf(w.Range.prototype, 'startContainer');
     var placeOf = function (target) {
@@ -559,7 +659,11 @@
       try {
         return parentNodeOf(target) || target;
       } catch (e) {
+      }
+      try {
         return startOf ? startOf(target) : null;
+      } catch (e) {
+        return null;
       }
     };
     var wrap = function (owner, method, check) {
@@ -572,7 +676,7 @@
         value: function () {
           var result;
           var place = placeOf(this);
-          var args = check ? check(arguments) : arguments;
+          var args = withoutFrames(check ? check(arguments) : arguments);
           try {
             result = applyOf(call, this, args);
           } finally {
@@ -588,7 +692,7 @@
         enumerable: original.enumerable
       });
     };
-    var wrapSetter = function (type, property) {
+    var wrapSetter = function (type, property, check) {
       var prototype = type && type.prototype;
       var original = prototype && getOwnPropertyDescriptor(prototype, property);
       if (!original || !original.set) {
@@ -599,8 +703,9 @@
         get: original.get,
         set: function (value) {
           var place = placeOf(this);
+          var safe = check(value);
           try {
-            set(this, value);
+            set(this, safe);
           } finally {
             sweep();
             sweepAround(place);
@@ -614,13 +719,12 @@
     var methods = [
       [w.Node, ['appendChild', 'insertBefore', 'replaceChild']],
       [w.Element, ['append', 'prepend', 'after', 'before', 'replaceWith', 'replaceChildren',
-        'insertAdjacentElement', 'insertAdjacentHTML', 'setHTML', 'moveBefore']],
+        'insertAdjacentElement', 'moveBefore']],
       [w.CharacterData, ['after', 'before', 'replaceWith']],
       [w.DocumentType, ['after', 'before', 'replaceWith']],
-      [w.Document, ['append', 'prepend', 'replaceChildren', 'execCommand', 'moveBefore',
-        'importNode', 'adoptNode']],
+      [w.Document, ['append', 'prepend', 'replaceChildren', 'moveBefore', 'importNode',
+        'adoptNode']],
       [w.DocumentFragment, ['append', 'prepend', 'replaceChildren', 'moveBefore']],
-      [w.ShadowRoot, ['setHTML']],
       [w.Range, ['insertNode', 'surroundContents', 'createContextualFragment']],
       [w.HTMLSelectElement, ['add']],
       [w.HTMLOptionsCollection, ['add']],
@@ -631,43 +735,10 @@
         wrap(methods[m][0] && methods[m][0].prototype, methods[m][1][n]);
       }
     }
-    var wrapWrite = function (method) {
-      var prototype = w.Document.prototype;
-      var original = getOwnPropertyDescriptor(prototype, method);
-      if (!original || typeof original.value !== 'function') {
-        return;
-      }
-      var call = original.value;
-      defineProperty(prototype, method, {
-        value: function () {
-          // Declarative shadow roots hide frames from every sweep, also when written in parts
-          var texts = [];
-          var text = '';
-          for (var i = 0; i < arguments.length; i++) {
-            add(texts, '' + arguments[i]);
-            text += texts[i];
-          }
-          var isDocument = this === document;
-          var stream = lowerCase((isDocument ? written : '') + text);
-          if (hasShadowRoot(stream)) {
-            unavailable();
-          }
-          try {
-            applyOf(call, this, texts);
-          } finally {
-            sweep();
-          }
-          if (isDocument) {
-            written = sliceOf(stream, -16);
-          }
-        },
-        writable: false,
-        configurable: false,
-        enumerable: original.enumerable
-      });
-    };
-    wrapWrite('write');
-    wrapWrite('writeln');
+    wrap(w.Element.prototype, 'insertAdjacentHTML', checkText(1));
+    wrap(w.Document.prototype, 'execCommand', checkCommand);
+    wrap(w.Element.prototype, 'setHTML', checkParsed);
+    wrap(w.ShadowRoot && w.ShadowRoot.prototype, 'setHTML', checkParsed);
     wrap(w.Element.prototype, 'setHTMLUnsafe', checkParsed);
     wrap(w.ShadowRoot && w.ShadowRoot.prototype, 'setHTMLUnsafe', checkParsed);
     wrap(w.Document, 'parseHTMLUnsafe', checkParsed);
@@ -675,12 +746,45 @@
     wrap(w.DOMParser && w.DOMParser.prototype, 'parseFromString', function (args) {
       return [args[0], args[1]];
     });
-    var setters = [[w.Element, 'innerHTML'], [w.Element, 'outerHTML'],
-      [w.ShadowRoot, 'innerHTML'], [w.Document, 'body'], [w.HTMLTableElement, 'caption'],
-      [w.HTMLTableElement, 'tHead'], [w.HTMLTableElement, 'tFoot']];
+    var markupOf = function (value) {
+      return textOf(value === null ? '' : value);
+    };
+    var nodeOf = function (value) {
+      return withoutFrames([value])[0];
+    };
+    var setters = [[w.Element, 'innerHTML', markupOf], [w.Element, 'outerHTML', markupOf],
+      [w.ShadowRoot, 'innerHTML', markupOf], [w.Document, 'body', nodeOf],
+      [w.HTMLTableElement, 'caption', nodeOf], [w.HTMLTableElement, 'tHead', nodeOf],
+      [w.HTMLTableElement, 'tFoot', nodeOf]];
     for (var s = 0; s < setters.length; s++) {
-      wrapSetter(setters[s][0], setters[s][1]);
+      wrapSetter(setters[s][0], setters[s][1], setters[s][2]);
     }
+    var wrapGetter = function (type, property) {
+      // Trees that the page gets without a call above, whose nodes the indexed setter of a select
+      // may put into the document
+      var prototype = type && type.prototype;
+      var original = prototype && getOwnPropertyDescriptor(prototype, property);
+      if (!original || !original.get) {
+        return;
+      }
+      var get = uncurry(original.get);
+      defineProperty(prototype, property, {
+        get: function () {
+          var value = get(this);
+          if (value !== null && typeof value === 'object' && isNode(value)) {
+            try {
+              sweepIn(value);
+            } catch (e) {
+            }
+          }
+          return value;
+        },
+        set: original.set,
+        configurable: false,
+        enumerable: original.enumerable
+      });
+    };
+    wrapGetter(w.HTMLTemplateElement, 'content');
     var attachShadow = elementPrototype.attachShadow;
     if (attachShadow) {
       defineProperty(elementPrototype, 'attachShadow', {
@@ -695,6 +799,126 @@
       });
     }
     watch(document);
+    // Events that the page doesn't get, as where they're gone: mutation events, which WebView
+    // fires until 127 and which run page code inside an insertion or a removal, also ours of a
+    // frame, and a full buffer of timing, whose count of loads would tell what media chose
+    var droppedEvents = {
+      DOMNodeInserted: 1, DOMNodeRemoved: 1, DOMSubtreeModified: 1, DOMNodeInsertedIntoDocument: 1,
+      DOMNodeRemovedFromDocument: 1, DOMCharacterDataModified: 1, DOMAttrModified: 1,
+      resourcetimingbufferfull: 1
+    };
+    // Every listener and handler of the page on a node, a document or the window sweeps before it
+    // runs, whatever fires its event synchronously: the parser, a call or a removal
+    var originals = [];
+    var wrappers = [];
+    var foundWrapper = function (listener) {
+      for (var i = 0; i < originals.length; i++) {
+        if (originals[i] === listener) {
+          return wrappers[i];
+        }
+      }
+      return null;
+    };
+    var wrapperOf = function (listener) {
+      var isObject = listener !== null && typeof listener === 'object';
+      if (typeof listener !== 'function' && !isObject) {
+        return listener;
+      }
+      var wrapper = foundWrapper(listener);
+      if (wrapper) {
+        return wrapper;
+      }
+      wrapper = isObject ? function (event) {
+        sweep();
+        var handle = listener.handleEvent;
+        return typeof handle === 'function' ? applyOf(handle, listener, [event]) : undefined;
+      } : function () {
+        sweep();
+        return applyOf(listener, this, arguments);
+      };
+      add(originals, listener);
+      add(wrappers, wrapper);
+      return wrapper;
+    };
+    var originalOf = function (wrapper) {
+      for (var i = 0; i < wrappers.length; i++) {
+        if (wrappers[i] === wrapper) {
+          return originals[i];
+        }
+      }
+      return wrapper;
+    };
+    var isPageTarget = function (target) {
+      return target === w || isNode(target);
+    };
+    var wrapListen = function (owner, method) {
+      var original = owner && getOwnPropertyDescriptor(owner, method);
+      if (!original || typeof original.value !== 'function') {
+        return;
+      }
+      var call = original.value;
+      var adds = method === 'addEventListener';
+      defineProperty(owner, method, {
+        value: function (type) {
+          var args = ['' + type];
+          if (adds && droppedEvents[args[0]] === 1) {
+            return;
+          }
+          var isPage = isPageTarget(this);
+          for (var i = 1; i < arguments.length; i++) {
+            var value = arguments[i];
+            if (i === 1 && isPage) {
+              value = adds ? wrapperOf(value) : foundWrapper(value) || value;
+            }
+            add(args, value);
+          }
+          return applyOf(call, this, args);
+        },
+        writable: false,
+        configurable: false,
+        enumerable: original.enumerable
+      });
+    };
+    var listenOwners = w.EventTarget ? [w.EventTarget.prototype] :
+      [nodePrototype, w, getPrototypeOf(w)];
+    for (var o = 0; o < listenOwners.length; o++) {
+      wrapListen(listenOwners[o], 'addEventListener');
+      wrapListen(listenOwners[o], 'removeEventListener');
+    }
+    var wrapHandlers = function (owner) {
+      var names = owner ? getOwnPropertyNames(owner) : [];
+      for (var i = 0; i < names.length; i++) {
+        var original = indexOf(names[i], 'on') === 0 && getOwnPropertyDescriptor(owner, names[i]);
+        if (original && original.get && original.set && original.configurable) {
+          wrapHandler(owner, names[i], original);
+        }
+      }
+    };
+    var wrapHandler = function (owner, name, original) {
+      var get = uncurry(original.get);
+      var set = uncurry(original.set);
+      defineProperty(owner, name, {
+        get: function () {
+          return originalOf(get(this));
+        },
+        set: function (value) {
+          set(this, wrapperOf(value));
+        },
+        configurable: false,
+        enumerable: original.enumerable
+      });
+    };
+    var kinds = getOwnPropertyNames(w);
+    wrapHandlers(w);
+    for (var h = 0; h < kinds.length; h++) {
+      var kind = kinds[h];
+      var isKind = kind === 'Window' || kind === 'Document' || kind === 'ShadowRoot' ||
+        indexOf(kind, 'Element') >= 0 && indexOf(kind, 'Element') === kind.length - 7;
+      var type = isKind && getOwnPropertyDescriptor(w, kind);
+      if (type && typeof type.value === 'function' && type.value.prototype) {
+        wrapHandlers(type.value.prototype);
+      }
+    }
     // A media query or the density chooses what a preload by media, srcset, picture or a source of
     // video loads, even refused: neither the timing of loads nor the events of those elements tell
     var entryTypeOf = w.PerformanceEntry && getterOf(w.PerformanceEntry.prototype, 'entryType');

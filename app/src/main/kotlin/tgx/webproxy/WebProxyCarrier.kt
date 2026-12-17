@@ -310,6 +310,10 @@ class WebProxyCarrier(
       }
       return fetchDocument(requestUrl, documentScript)
     }
+    // New WebView: one document, so neither a reload nor a prerender gets another
+    if (isMainFrame == true && !isDocumentRequested.compareAndSet(false, true)) {
+      return forbidden()
+    }
     if (method != null && isMainFrame != true && !isRelayRequest(method, headers.orEmpty())) {
       return forbidden()
     }
@@ -603,8 +607,8 @@ class WebProxyCarrier(
       return "default-src 'none'; base-uri 'none'; child-src 'none'; " +
         "connect-src $connect; font-src 'none'; form-action 'none'; " +
         "frame-src 'none'; img-src 'none'; manifest-src 'none'; media-src 'none'; " +
-        "object-src 'none'; script-src 'unsafe-inline'; style-src 'none'; worker-src 'none'; " +
-        "require-trusted-types-for 'script'"
+        "object-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; " +
+        "style-src 'none'; worker-src 'none'; require-trusted-types-for 'script'"
     }
 
     private fun readAtMost(input: InputStream, limit: Int): ByteArray? {
