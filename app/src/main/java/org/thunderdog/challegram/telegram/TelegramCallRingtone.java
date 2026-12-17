@@ -27,6 +27,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
+import androidx.annotation.AnyThread;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
@@ -40,8 +41,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 
 import me.vkryl.core.StringUtils;
+import me.vkryl.core.lambda.RunnableData;
 
 // Copies of Telegram Call for the pickers of the system, which list only the media store: in
 // Ringtones, and in Notifications for the pages of channels of One UI. Made once, never again
@@ -81,6 +84,20 @@ public final class TelegramCallRingtone {
       copyToFile(context, Environment.DIRECTORY_RINGTONES, KEY_RINGTONE);
       copyToFile(context, Environment.DIRECTORY_NOTIFICATIONS, KEY_NOTIFICATION);
     }
+  }
+
+  @AnyThread
+  public static void installForPicker (RunnableData<Uri> after) {
+    // Weakly, so that a screen that dropped its picker isn't kept while the media store waits
+    WeakReference<RunnableData<Uri>> reference = new WeakReference<>(after);
+    new Thread(() -> {
+      install();
+      Uri copy = getListedCopy();
+      RunnableData<Uri> callback = reference.get();
+      if (callback != null) {
+        callback.runWithData(copy);
+      }
+    }, "TelegramCallRingtone").start();
   }
 
   public static @Nullable Uri getListedCopy () {

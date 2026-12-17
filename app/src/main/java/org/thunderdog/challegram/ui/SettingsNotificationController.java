@@ -111,6 +111,7 @@ import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.collection.IntList;
 import me.vkryl.core.lambda.FutureBool;
+import me.vkryl.core.lambda.RunnableData;
 import tgx.bridge.DeviceTokenRetriever;
 import tgx.td.ChatId;
 import tgx.td.Td;
@@ -238,6 +239,7 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
   private SettingsAdapter adapter;
   private ArrayList<RingtoneItem> notificationSounds;
   private ArrayList<RingtoneItem> voiceRingtones;
+  private @Nullable RunnableData<Uri> pendingCallRingtonePicker;
 
   private long customChatId, callChatId;
   private boolean customHasMore, callHasMore;
@@ -1943,6 +1945,63 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
     return Uri.parse(ringtone);
   }
 
+  private boolean openCallRingtonePicker (@Nullable String ringtone,
+    @Nullable Uri telegramCallCopy) {
+    Uri systemDefault = android.provider.Settings.System.DEFAULT_RINGTONE_URI;
+    Uri defaultRingtone = telegramCallCopy != null || systemDefault.toString().equals(ringtone) ?
+      systemDefault : TdlibNotificationManager.getTelegramCallRingtone();
+    return openRingtonePicker(Lang.getString(R.string.Ringtone), RingtoneManager.TYPE_RINGTONE,
+      defaultRingtone, getExistingCallRingtone(ringtone, telegramCallCopy),
+      Intents.ACTIVITY_RESULT_RINGTONE);
+  }
+
+  private boolean openRingtonePicker (String title, int ringtoneType, Uri defaultRingtone,
+    @Nullable Uri existingRingtone, int requestCode) {
+    try {
+      Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, title);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultRingtone);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType);
+      intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingRingtone);
+      context.startActivityForResult(intent, requestCode);
+      return true;
+    } catch (Throwable t) {
+      Log.e("Couldn't start system sound picker");
+      return false;
+    }
+  }
+
+  private void showRingtones (int id, @Nullable String uri) {
+    ArrayList<RingtoneItem> ringtoneItems =
+      isRingtone(id) ? getCallRingtones() : getNotificationSounds();
+    ListItem[] items = new ListItem[ringtoneItems.size()];
+    int i = 0;
+    for (RingtoneItem ringtoneItem : ringtoneItems) {
+      String ringtoneUri = ringtoneItem.getUri().toString();
+      boolean isCurrent = uri == null ? ringtoneItem.isDefault() : uri.equals(ringtoneUri);
+      String name = ringtoneItem.isDefault() ?
+        Lang.getString(R.string.IsDefault, ringtoneItem.getName()) : ringtoneItem.getName();
+      items[i++] = new ListItem(ListItem.TYPE_RADIO_OPTION, 0, 0, name, id, isCurrent)
+        .setStringKey(ringtoneUri);
+    }
+
+    showSettings(new SettingsWrapBuilder(id).setRawItems(items).setStringDelegate(this)
+      .setOnSettingItemClick((view, settingId, settingItem, doneButton, settingsAdapter,
+        window) -> {
+        String path = settingItem.getStringCheckResult();
+        if (path != null) {
+          for (RingtoneItem ringtoneItem : ringtoneItems) {
+            if (path.equals(ringtoneItem.getUri().toString())) {
+              playRingtone(ringtoneItem);
+              return;
+            }
+          }
+        }
+      }).setDismissListener(this));
+  }
+
   private void showResetCallSettingsConfirm () {
     int customCount = tdlib.notifications().getCustomCallSettingsCount();
     String text = customCount > 0 ?
@@ -2102,6 +2161,9 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
     if (item == null)
       return;
     final int viewId = v.getId();
+    if (viewId != R.id.btn_calls_ringtone && viewId != R.id.btn_customChat_calls_ringtone) {
+      pendingCallRingtonePicker = null;
+    }
     if (item.getViewType() == ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR) {
       TdlibAccount selectedAccount = (TdlibAccount) item.getData();
       if (item.isSelected() && tdlib.context().getNumberOfAccountsWithEnabledNotifications() == 1) {
@@ -2587,7 +2649,6 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
       }
       showSettings(v.getId(), items, this, false);
     } else if (viewId == R.id.btn_notifications_sound || viewId == R.id.btn_calls_ringtone || viewId == R.id.btn_customChat_sound || viewId == R.id.btn_customChat_calls_ringtone) {
-      final ArrayList<RingtoneItem> ringtoneItems = isRingtone(v.getId()) ? getCallRingtones() : getNotificationSounds();
       int ringtoneType;
 
       String uri, savedUri, originalUri;
@@ -2630,64 +2691,36 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
       }
 
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        try {
-          String title;
-          Uri systemDefaultRingtone;
-          int requestCode;
-          Uri existingRingtone;
-          if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {
-            TelegramCallRingtone.install();
-            Uri telegramCallCopy = TelegramCallRingtone.getListedCopy();
-            title = Lang.getString(R.string.Ringtone);
-            // Default of the picker is System Default; without the copy, Telegram Call unless
-            // System Default is set
+        if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {
+          if (pendingCallRingtonePicker == null) {
             String ringtone = isInheritedRingtone ? getAccountCallRingtoneOriginal() : uri;
-            Uri systemDefault = android.provider.Settings.System.DEFAULT_RINGTONE_URI;
-            systemDefaultRingtone =
-              telegramCallCopy != null || systemDefault.toString().equals(ringtone) ?
-                systemDefault : TdlibNotificationManager.getTelegramCallRingtone();
-            existingRingtone = getExistingCallRingtone(ringtone, telegramCallCopy);
-            requestCode = Intents.ACTIVITY_RESULT_RINGTONE;
-          } else {
-            title = Lang.getString(R.string.Sound);
-            systemDefaultRingtone = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
-            existingRingtone =
-              uri != null ? (uri.isEmpty() ? null : Uri.parse(uri)) : systemDefaultRingtone;
-            requestCode = Intents.ACTIVITY_RESULT_RINGTONE_NOTIFICATION;
+            String currentUri = uri;
+            pendingCallRingtonePicker = new RunnableData<Uri>() {
+              @Override
+              public void runWithData (Uri copy) {
+                runOnUiThreadOptional(() -> {
+                  if (pendingCallRingtonePicker == this) {
+                    pendingCallRingtonePicker = null;
+                    if (!openCallRingtonePicker(ringtone, copy)) {
+                      showRingtones(viewId, currentUri);
+                    }
+                  }
+                });
+              }
+            };
+            TelegramCallRingtone.installForPicker(pendingCallRingtonePicker);
           }
-
-          Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, title);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, systemDefaultRingtone);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType);
-          intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingRingtone);
-          context.startActivityForResult(intent, requestCode);
           return;
-        } catch (Throwable t) {
-          Log.e("Couldn't start system sound picker");
+        }
+        Uri systemDefaultSound = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
+        Uri existingSound =
+          uri != null ? (uri.isEmpty() ? null : Uri.parse(uri)) : systemDefaultSound;
+        if (openRingtonePicker(Lang.getString(R.string.Sound), ringtoneType, systemDefaultSound,
+          existingSound, Intents.ACTIVITY_RESULT_RINGTONE_NOTIFICATION)) {
+          return;
         }
       }
-
-      ListItem[] items = new ListItem[ringtoneItems.size()];
-      int i = 0;
-      for (RingtoneItem ringtoneItem : ringtoneItems) {
-        boolean isCurrent = uri == null ? ringtoneItem.isDefault() : uri.equals(ringtoneItem.getUri().toString());
-        items[i++] = new ListItem(ListItem.TYPE_RADIO_OPTION, 0, 0, ringtoneItem.isDefault() ? Lang.getString(R.string.IsDefault, ringtoneItem.getName()) : ringtoneItem.getName(), v.getId(), isCurrent).setStringKey(ringtoneItem.getUri().toString());
-      }
-
-      showSettings(new SettingsWrapBuilder(v.getId()).setRawItems(items).setStringDelegate(this).setOnSettingItemClick((view, settingId, settingItem, doneButton, settingsAdapter, window) -> {
-        String path = settingItem.getStringCheckResult();
-        if (path != null) {
-          for (RingtoneItem ringtoneItem : ringtoneItems) {
-            if (path.equals(ringtoneItem.getUri().toString())) {
-              playRingtone(ringtoneItem);
-              return;
-            }
-          }
-        }
-      }).setDismissListener(this));
+      showRingtones(viewId, uri);
     } else if (viewId == R.id.btn_events_contactJoined) {
       tdlib.setDisableContactRegisteredNotifications(!adapter.toggleView(v));
     } else if (viewId == R.id.btn_events_sentScheduled) {
@@ -2875,6 +2908,18 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
   }
 
   private boolean oneShot;
+
+  @Override
+  public void onActivityPause () {
+    super.onActivityPause();
+    pendingCallRingtonePicker = null;
+  }
+
+  @Override
+  public void onBlur () {
+    super.onBlur();
+    pendingCallRingtonePicker = null;
+  }
 
   @Override
   public void onActivityResume () {
