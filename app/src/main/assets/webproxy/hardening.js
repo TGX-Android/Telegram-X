@@ -110,6 +110,50 @@
   ];
   var realmFunctions = ['open', 'print', 'alert', 'confirm', 'prompt', 'showModalDialog'];
   var frameTypes = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
+  // The same on every phone, as the user agent that the app gives carriers
+  var navigatorValues = [
+    ['platform', 'Linux armv81'], ['hardwareConcurrency', 8], ['deviceMemory', 8]
+  ];
+  var data = w.navigator.userAgentData;
+  if (data && data.brands && w.Promise) {
+    var brands = [];
+    var fullBrands = [];
+    for (var b = 0; b < data.brands.length; b++) {
+      var brand = data.brands[b];
+      brands[b] = freeze({brand: brand.brand, version: brand.version});
+      fullBrands[b] = freeze({brand: brand.brand, version: brand.version + '.0.0.0'});
+    }
+    freeze(brands);
+    freeze(fullBrands);
+    var major = (/Chrome\/(\d+)/.exec(w.navigator.userAgent) || [])[1];
+    var mobile = !!data.mobile;
+    var high = {
+      architecture: '', bitness: '', formFactors: freeze([mobile ? 'Mobile' : 'Tablet']),
+      fullVersionList: fullBrands,
+      model: '', platformVersion: '10.0.0', uaFullVersion: major ? major + '.0.0.0' : '',
+      wow64: false
+    };
+    var resolve = w.Promise.resolve.bind(w.Promise);
+    var low = function () {
+      return {brands: brands, mobile: mobile, platform: 'Android'};
+    };
+    navigatorValues[navigatorValues.length] = ['userAgentData', freeze({
+      brands: brands,
+      mobile: mobile,
+      platform: 'Android',
+      getHighEntropyValues: function (hints) {
+        var values = low();
+        for (var i = 0; hints && i < hints.length; i++) {
+          var hint = '' + hints[i];
+          if (getOwnPropertyDescriptor(high, hint)) {
+            values[hint] = high[hint];
+          }
+        }
+        return resolve(values);
+      },
+      toJSON: low
+    })];
+  }
   function harden(realm) {
     // No methods of arrays, which the page may have replaced by the time of a sweep
     var i;
@@ -129,6 +173,11 @@
     }
     for (i = 0; i < realmFunctions.length; i++) {
       remove(realm, realmFunctions[i], returnNull);
+    }
+    for (i = 0; i < navigatorValues.length; i++) {
+      if (navigatorValues[i][0] in navigator) {
+        remove(navigator, navigatorValues[i][0], navigatorValues[i][1]);
+      }
     }
     remove(realm.document, 'cookie', '');
     for (i = 0; i < frameTypes.length; i++) {
