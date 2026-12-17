@@ -105,7 +105,8 @@
     'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver', 'VideoEncoder', 'VideoDecoder',
     'AudioEncoder', 'AudioDecoder', 'ImageDecoder', 'speechSynthesis', 'SpeechSynthesisUtterance',
     'SpeechRecognition', 'webkitSpeechRecognition', 'FontFace', 'queryLocalFonts', 'styleMedia',
-    'EyeDropper', 'PresentationRequest',
+    'EyeDropper', 'PresentationRequest', 'CSSStyleSheet', 'ReportingObserver',
+    'onsecuritypolicyviolation',
     'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'getScreenDetails'
   ];
   var navigatorProperties = [
@@ -141,7 +142,15 @@
     ['Document', 'getCSSCanvasContext', returnNull],
     ['HTMLMediaElement', 'canPlayType', function () {
       return '';
-    }]
+    }],
+    // Media queries and the density of the screen: sheets that a script makes, the source that
+    // srcset, picture and video chose, and the reports of what CSP refused, which name it
+    ['CSSStyleSheet', 'insertRule'], ['CSSStyleSheet', 'addRule'], ['CSSStyleSheet', 'replace'],
+    ['CSSStyleSheet', 'replaceSync'], ['Document', 'adoptedStyleSheets'],
+    ['ShadowRoot', 'adoptedStyleSheets'], ['HTMLImageElement', 'currentSrc', ''],
+    ['HTMLMediaElement', 'currentSrc', ''], ['ResizeObserverEntry', 'devicePixelContentBoxSize'],
+    ['Document', 'onsecuritypolicyviolation'], ['HTMLElement', 'onsecuritypolicyviolation'],
+    ['SVGElement', 'onsecuritypolicyviolation'], ['MathMLElement', 'onsecuritypolicyviolation']
   ];
   var data = w.navigator.userAgentData;
   if (data && data.brands && w.Promise) {
@@ -190,6 +199,13 @@
       delete realm[injectedName];
     } catch (e) {
     }
+    // Before the types themselves go, e.g. CSSStyleSheet
+    for (i = 0; i < prototypeValues.length; i++) {
+      var owner = realm[prototypeValues[i][0]];
+      if (owner && owner.prototype) {
+        remove(owner.prototype, prototypeValues[i][1], prototypeValues[i][2]);
+      }
+    }
     for (i = 0; i < realmProperties.length; i++) {
       remove(realm, realmProperties[i]);
     }
@@ -213,12 +229,6 @@
       var object = realm[objectValues[i][0]];
       if (object && objectValues[i][1] in object) {
         remove(object, objectValues[i][1], objectValues[i][2]);
-      }
-    }
-    for (i = 0; i < prototypeValues.length; i++) {
-      var owner = realm[prototypeValues[i][0]];
-      if (owner && owner.prototype) {
-        remove(owner.prototype, prototypeValues[i][1], prototypeValues[i][2]);
       }
     }
     remove(realm.document, 'cookie', '');
@@ -558,6 +568,24 @@
       });
     }
     watch(document);
+    var eventTarget = w.EventTarget && w.EventTarget.prototype;
+    var addListener = eventTarget && eventTarget.addEventListener;
+    if (addListener) {
+      defineProperty(eventTarget, 'addEventListener', {
+        value: function (type) {
+          var args = ['' + type];
+          if (args[0] === 'securitypolicyviolation') {
+            return;
+          }
+          for (var i = 1; i < arguments.length; i++) {
+            add(args, arguments[i]);
+          }
+          return applyOf(addListener, this, args);
+        },
+        writable: false,
+        configurable: false
+      });
+    }
   } catch (e) {
     // An engine without some of it still gets the bridge below
   }

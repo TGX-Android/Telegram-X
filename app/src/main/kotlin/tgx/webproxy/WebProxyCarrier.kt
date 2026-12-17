@@ -34,6 +34,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 
@@ -290,7 +291,12 @@ class WebProxyCarrier(
     }
   }
 
-  private fun intercept(url: String, isMainFrame: Boolean?): WebResourceResponse? {
+  private fun intercept(
+    url: String,
+    isMainFrame: Boolean?,
+    method: String? = null,
+    headers: Map<String, String>? = null
+  ): WebResourceResponse? {
     // Old WebView: only the first document, with the hardening; isMainFrame is null before 5.0
     val documentScript = documentScript
     val requestUrl = url.substringBefore('#')
@@ -303,6 +309,9 @@ class WebProxyCarrier(
         return forbidden()
       }
       return fetchDocument(requestUrl, documentScript)
+    }
+    if (method != null && isMainFrame != true && !isRelayRequest(method, headers.orEmpty())) {
+      return forbidden()
     }
     return if (address.isAllowedRequest(url)) null else forbidden()
   }
@@ -393,7 +402,8 @@ class WebProxyCarrier(
     override fun shouldInterceptRequest(
       view: WebView,
       request: android.webkit.WebResourceRequest
-    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame)
+    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame,
+      request.method, request.requestHeaders)
 
     @Deprecated("Deprecated in Java")
     override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? =
@@ -558,6 +568,25 @@ class WebProxyCarrier(
     private val CHARSET = Regex("charset=([^;]+)", RegexOption.IGNORE_CASE)
     private val PLATFORM = Regex("\\(.*?\\)(?= AppleWebKit/)")
     private val CHROME_VERSION = Regex("Chrome/(\\d+)[.\\d]*")
+
+    private val RELAY_METHODS = setOf("POST", "DELETE")
+    private val REPORT_TYPES = listOf("application/csp-report", "application/reports+json")
+    private val DEVICE_HINTS = setOf("dpr", "sec-ch-dpr", "viewport-width", "sec-ch-viewport-width",
+      "sec-ch-viewport-height", "width", "sec-ch-width", "device-memory", "sec-ch-device-memory",
+      "rtt", "downlink", "ect", "save-data", "sec-ch-prefers-color-scheme",
+      "sec-ch-prefers-reduced-motion", "sec-ch-prefers-reduced-transparency")
+
+    private fun isRelayRequest(method: String, headers: Map<String, String>): Boolean {
+      // What the standard page of tproxy-server sends after its document: only POST and DELETE,
+      // so that the server never sees a GET that the page's markup makes by a media query or the
+      // density of the screen (a preload by media, an image of srcset), reports of its own CSP,
+      // which name such a choice, or client hints of the device that it asked for
+      return method.uppercase(Locale.ROOT) in RELAY_METHODS && headers.none { (name, value) ->
+        val key = name.lowercase(Locale.ROOT)
+        key in DEVICE_HINTS || key == "content-type" &&
+          REPORT_TYPES.any { value.trim().lowercase(Locale.ROOT).startsWith(it) }
+      }
+    }
 
     private fun genericUserAgent(original: String): String {
       // As Chrome's reduced one, the same on every phone: no model, build or minor versions
