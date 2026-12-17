@@ -35,6 +35,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
 import androidx.annotation.RequiresApi;
 import androidx.annotation.StringRes;
+import androidx.annotation.UiThread;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
@@ -74,6 +75,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.ObjectUtils;
@@ -628,6 +630,45 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
       areNotificationsBlocked(scopeGroup()) || areNotificationsBlocked(scopeChannel()) ||
       !hasRemotePushService() ||
       tdlib.notifications().getNotificationBlockStatus() == TdlibNotificationManager.Status.ACCOUNT_NOT_SELECTED;
+  }
+
+  public static final class SystemProblems {
+    public final boolean hasNotificationProblem, areNotificationsBlockedGlobally;
+    public final @Status int callBlockStatus;
+
+    private SystemProblems (boolean hasNotificationProblem,
+      boolean areNotificationsBlockedGlobally, @Status int callBlockStatus) {
+      this.hasNotificationProblem = hasNotificationProblem;
+      this.areNotificationsBlockedGlobally = areNotificationsBlockedGlobally;
+      this.callBlockStatus = callBlockStatus;
+    }
+
+    private boolean isSameAs (@Nullable SystemProblems other) {
+      return other != null && other.hasNotificationProblem == hasNotificationProblem &&
+        other.areNotificationsBlockedGlobally == areNotificationsBlockedGlobally &&
+        other.callBlockStatus == callBlockStatus;
+    }
+  }
+
+  private volatile SystemProblems systemProblems;
+  private final AtomicBoolean isSystemProblemsRefreshPending = new AtomicBoolean();
+
+  @UiThread
+  public @Nullable SystemProblems findSystemProblems () {
+    // What the system answered last: asked on every resume, while the binder calls of an answer
+    // take seconds on a busy system
+    if (isSystemProblemsRefreshPending.compareAndSet(false, true)) {
+      CallProblems.refreshThread().post(() -> {
+        isSystemProblemsRefreshPending.set(false);
+        SystemProblems problems = new SystemProblems(hasLocalNotificationProblem(),
+          areNotificationsBlockedGlobally(), getCallBlockStatus());
+        if (!problems.isSameAs(systemProblems)) {
+          systemProblems = problems;
+          tdlib.context().global().notifyResolvableProblemAvailabilityMightHaveChanged();
+        }
+      }, 0);
+    }
+    return systemProblems;
   }
 
   public boolean areNotificationsBlockedGlobally () {

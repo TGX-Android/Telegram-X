@@ -47,7 +47,7 @@ import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.support.ViewSupport;
 import org.thunderdog.challegram.telegram.GlobalAccountListener;
 import org.thunderdog.challegram.telegram.GlobalCountersListener;
-import org.thunderdog.challegram.telegram.GlobalCallProblemsListener;
+import org.thunderdog.challegram.telegram.GlobalResolvableProblemListener;
 import org.thunderdog.challegram.telegram.GlobalTokenStateListener;
 import org.thunderdog.challegram.telegram.SessionListener;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -99,7 +99,7 @@ public class DrawerController extends ViewController<Void> implements
   View.OnClickListener, Settings.ProxyChangeListener, GlobalAccountListener, GlobalCountersListener,
   BaseView.CustomControllerProvider, BaseView.ActionListProvider, View.OnLongClickListener,
   TdlibSettingsManager.NotificationProblemListener, TdlibOptionListener, SessionListener,
-  GlobalTokenStateListener, SystemBackEventListener, GlobalCallProblemsListener {
+  GlobalTokenStateListener, SystemBackEventListener, GlobalResolvableProblemListener {
   private int currentWidth, shadowWidth;
 
   private boolean isVisible;
@@ -193,7 +193,7 @@ public class DrawerController extends ViewController<Void> implements
   }
 
   @Override
-  public void onCallProblemsChanged () {
+  public void onResolvableProblemAvailabilityMightHaveChanged () {
     checkSettingsClickBait();
   }
 
@@ -541,7 +541,7 @@ public class DrawerController extends ViewController<Void> implements
     TdlibManager.instance().global().addAccountListener(this);
     TdlibManager.instance().global().addCountersListener(this);
     TdlibManager.instance().global().addTokenStateListener(this);
-    TdlibManager.instance().global().addCallProblemsListener(this);
+    TdlibManager.instance().global().addResolvableProblemAvailabilityListener(this);
 
     return contentView;
   }
@@ -557,7 +557,7 @@ public class DrawerController extends ViewController<Void> implements
     TdlibManager.instance().global().removeAccountListener(this);
     TdlibManager.instance().global().removeCountersListener(this);
     TdlibManager.instance().global().removeTokenStateListener(this);
-    TdlibManager.instance().global().removeCallProblemsListener(this);
+    TdlibManager.instance().global().removeResolvableProblemAvailabilityListener(this);
   }
 
   @Override
