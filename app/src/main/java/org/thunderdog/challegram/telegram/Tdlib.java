@@ -323,11 +323,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     }
 
     public void runOnTdlibThread (Runnable after, double timeout, @Nullable CancellationSignal cancellationSignal) {
-      client.send(new TdApi.SetAlarm(timeout), ignored -> {
+      Tdlib.runOnTdlibThread(client, ignored -> {
         if (cancellationSignal == null || !cancellationSignal.isCanceled()) {
           after.run();
         }
-      });
+      }, timeout);
     }
 
     public void init () {
@@ -362,13 +362,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           for (TdApi.AddedProxy addedProxy : proxies) {
             int proxyId = Settings.instance().addOrUpdateProxy(addedProxy.proxy, null, addedProxy.isEnabled);
             if (addedProxy.isEnabled) {
-              tdlib.setEffectiveProxyId(proxyId, addedProxy.proxy);
+              tdlib.setEffectiveProxyId(client, proxyId, addedProxy.proxy);
               tdlib.setProxy(client, proxyId, addedProxy.proxy);
               foundEnabledProxy = true;
             }
           }
           if (!foundEnabledProxy) {
-            tdlib.setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
+            tdlib.setEffectiveProxyId(client, Settings.PROXY_ID_NONE, null);
           }
         } else {
           int proxyId = Settings.instance().getEffectiveProxyId();
@@ -2017,6 +2017,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         decrementJobReferenceCount(JOB_ID_RUNNABLE);
       }
     }, timeoutSeconds);
+  }
+
+  private static void runOnTdlibThread (Client client, RunnableBool after, double timeoutSeconds) {
+    client.send(new TdApi.SetAlarm(timeoutSeconds), result -> {
+      after.runWithBool(result.getConstructor() == TdApi.Error.CONSTRUCTOR);
+    });
   }
 
   public void searchContacts (@Nullable String searchQuery, int limit, Client.ResultHandler handler) {
@@ -6518,7 +6524,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   @TdlibThread
-  private void setEffectiveProxyId (int proxyId, @Nullable TdApi.Proxy proxy) {
+  private void setEffectiveProxyId (Client client, int proxyId, @Nullable TdApi.Proxy proxy) {
     if (this.effectiveProxyId != proxyId) {
       trackProxyUse(false);
       boolean hadProxy = this.effectiveProxyId > Settings.PROXY_ID_NONE;
@@ -6529,12 +6535,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       }
       if (isConnectedOrUpdating()) {
         // TDLib doesn't report a reconnection shorter than 0.3 s
-        runOnTdlibThread(() -> {
-          if (effectiveProxyId == proxyId && connectedProxyId == Settings.PROXY_ID_UNKNOWN &&
-            isConnectedOrUpdating()) {
+        runOnTdlibThread(client, failed -> {
+          if (!failed && effectiveProxyId == proxyId &&
+            connectedProxyId == Settings.PROXY_ID_UNKNOWN && isConnectedOrUpdating()) {
             trackProxyUse(true);
           }
-        }, 1.0, false);
+        }, 1.0);
       }
     }
     this.effectiveProxyServer = proxy != null ? proxy.server : null;
@@ -6592,13 +6598,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (proxy != null) {
       send(client, new TdApi.AddProxy(proxy, true, ""), (addedProxy, error) -> {
         if (addedProxy != null) {
-          setEffectiveProxyId(proxyId, proxy);
+          setEffectiveProxyId(client, proxyId, proxy);
         }
       });
     } else {
       send(client, new TdApi.DisableProxy(), (ok, error) -> {
         if (ok != null) {
-          setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
+          setEffectiveProxyId(client, Settings.PROXY_ID_NONE, null);
         }
       });
     }
