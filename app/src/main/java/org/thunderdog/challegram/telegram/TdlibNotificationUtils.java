@@ -70,6 +70,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import me.vkryl.core.StringUtils;
+import me.vkryl.core.lambda.RunnableData;
 import tgx.bridge.DeviceTokenRetriever;
 import tgx.bridge.TokenRetrieverListener;
 import tgx.td.ChatId;
@@ -345,23 +346,45 @@ public class TdlibNotificationUtils {
   }
 
   @Nullable
-  static PendingIntent newActivityIntent (int requestCode, Intent intent, int flags) {
-    // MIUI and HyperOS throw when the app has too many of them
+  public static PendingIntent newActivityIntent (int requestCode, Intent intent, int flags) {
+    return newActivityIntent(requestCode, intent, flags, null);
+  }
+
+  @Nullable
+  public static PendingIntent newActivityIntent (int requestCode, Intent intent, int flags,
+    @Nullable RunnableData<SecurityException> onRefused) {
+    // MIUI and HyperOS throw SecurityException when the app has too many of them
     try {
       return PendingIntent.getActivity(AppContext.get(), requestCode, intent, flags);
-    } catch (Throwable t) {
-      Log.e("Unable to create activity intent", t);
+    } catch (SecurityException e) {
+      Log.e("Unable to create activity intent", e);
+      if (onRefused != null) {
+        onRefused.runWithData(e);
+      }
       return null;
     }
   }
 
   @Nullable
   static PendingIntent newBroadcastIntent (int requestCode, Intent intent) {
-    int flags = Intents.mutabilityFlags(true);
+    return newBroadcastIntent(requestCode, intent, Intents.mutabilityFlags(true));
+  }
+
+  @Nullable
+  public static PendingIntent newBroadcastIntent (int requestCode, Intent intent, int flags) {
+    return newBroadcastIntent(requestCode, intent, flags, null);
+  }
+
+  @Nullable
+  public static PendingIntent newBroadcastIntent (int requestCode, Intent intent, int flags,
+    @Nullable RunnableData<SecurityException> onRefused) {
     try {
       return PendingIntent.getBroadcast(AppContext.get(), requestCode, intent, flags);
-    } catch (Throwable t) {
-      Log.e("Unable to create broadcast intent", t);
+    } catch (SecurityException e) {
+      Log.e("Unable to create broadcast intent", e);
+      if (onRefused != null) {
+        onRefused.runWithData(e);
+      }
       return null;
     }
   }

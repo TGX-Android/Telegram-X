@@ -62,8 +62,10 @@ import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import me.vkryl.android.SdkVersion;
+import me.vkryl.core.lambda.RunnableData;
 import me.vkryl.core.reference.ReferenceList;
 import tgx.td.ChatId;
 
@@ -130,8 +132,9 @@ public class CallManager implements GlobalCallListener, UI.StateListener {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       return;
     }
+    AtomicReference<SecurityException> refusal = new AtomicReference<>();
     try {
-      postIncomingCallWithoutService(tdlib, call);
+      postIncomingCallWithoutService(tdlib, call, refusal::set);
     } catch (Throwable t) {
       Log.e(Log.TAG_VOIP, "Unable to show the call without its service", t);
       // The app on screen shows it
@@ -141,11 +144,17 @@ public class CallManager implements GlobalCallListener, UI.StateListener {
       return;
     }
     callIdWithoutService = call.id;
-    tdlib.settings().forgetCallProblems();
+    SecurityException refused = refusal.get();
+    if (refused != null) {
+      tdlib.settings().trackCallProblem(refused, ChatId.fromUserId(call.userId));
+    } else {
+      tdlib.settings().forgetCallProblems();
+    }
   }
 
   @RequiresApi(Build.VERSION_CODES.O)
-  private static void postIncomingCallWithoutService (Tdlib tdlib, TdApi.Call call) {
+  private static void postIncomingCallWithoutService (Tdlib tdlib, TdApi.Call call,
+    RunnableData<SecurityException> onRefused) {
     Context context = AppContext.get();
     NotificationManager manager =
       (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -170,26 +179,26 @@ public class CallManager implements GlobalCallListener, UI.StateListener {
     Intent callIntent = Intents.valueOfCall(tdlib.id(), call.id);
     PendingIntent answerAction;
     if (isLocked) {
-      answerAction = PendingIntent.getActivity(context, Intents.REQUEST_CODE_CALL_ANSWER,
-        callIntent, reusableFlags);
+      answerAction = TdlibNotificationUtils.newActivityIntent(Intents.REQUEST_CODE_CALL_ANSWER,
+        callIntent, reusableFlags, onRefused);
     } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
       PackageManager.PERMISSION_GRANTED) {
       Intent answerIntent = new Intent(context, CallBroadcastReceiver.class);
       answerIntent.setAction(Intents.ACTION_ANSWER_CALL);
       answerIntent.putExtra(Intents.KEY_ACCOUNT_ID, tdlib.id());
       answerIntent.putExtra(Intents.KEY_CALL_ID, call.id);
-      answerAction = PendingIntent.getBroadcast(context, Intents.REQUEST_CODE_CALL_ANSWER,
-        answerIntent, reusableFlags);
+      answerAction = TdlibNotificationUtils.newBroadcastIntent(Intents.REQUEST_CODE_CALL_ANSWER,
+        answerIntent, reusableFlags, onRefused);
     } else {
-      answerAction = PendingIntent.getActivity(context, Intents.REQUEST_CODE_CALL_ANSWER,
-        Intents.valueOfAnswerCall(tdlib.id(), call.id), reusableFlags);
+      answerAction = TdlibNotificationUtils.newActivityIntent(Intents.REQUEST_CODE_CALL_ANSWER,
+        Intents.valueOfAnswerCall(tdlib.id(), call.id), reusableFlags, onRefused);
     }
-    PendingIntent declineAction = PendingIntent.getBroadcast(context,
+    PendingIntent declineAction = TdlibNotificationUtils.newBroadcastIntent(
       Intents.REQUEST_CODE_CALL_DECLINE, declineIntent, callFlags);
-    PendingIntent screenAction = PendingIntent.getActivity(context,
+    PendingIntent screenAction = TdlibNotificationUtils.newActivityIntent(
       Intents.REQUEST_CODE_CALL_SCREEN, callIntent, reusableFlags);
-    PendingIntent fullScreenAction = PendingIntent.getActivity(context,
-      Intents.REQUEST_CODE_CALL_FULL_SCREEN, callIntent, callFlags);
+    PendingIntent fullScreenAction = TdlibNotificationUtils.newActivityIntent(
+      Intents.REQUEST_CODE_CALL_FULL_SCREEN, callIntent, callFlags, onRefused);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && declineAction != null &&
       answerAction != null) {
       // Only this style rings at the volume of calls; posted without it if the system refuses it
