@@ -37,7 +37,17 @@ private val SPEED_OBJECTS = listOf(
   "libavutil/mem.o",
   "libavutil/refstruct.o",
   "libavutil/imgutils.o",
-  "libswscale/%.o"
+  "libswscale/swscale.o",
+  "libswscale/hscale.o",
+  "libswscale/hscale_fast_bilinear.o",
+  "libswscale/vscale.o",
+  "libswscale/slice.o",
+  "libswscale/input.o",
+  "libswscale/output.o",
+  "libswscale/yuv2rgb.o",
+  "libswscale/aarch64/%.o",
+  "libswscale/arm/%.o",
+  "libswscale/x86/%.o"
 )
 
 @CacheableTask
@@ -266,7 +276,12 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
     }
 
     val speedFlags = build.resolve("tgx-speed.mak")
-    speedFlags.writeText(SPEED_OBJECTS.joinToString("") { "$it: CFLAGS += -O3\n" })
+    val speedObjects = when (abi) {
+      // Frames of GIFs are converted there by the C of swscale, which has no SIMD for them
+      "armeabi-v7a", "x86" -> SPEED_OBJECTS + "libswscale/rgb2rgb.o"
+      else -> SPEED_OBJECTS
+    }
+    speedFlags.writeText(speedObjects.joinToString("") { "$it: CFLAGS += -O3\n" })
 
     val commands = linkedMapOf(
       "configure" to arrayOf(
