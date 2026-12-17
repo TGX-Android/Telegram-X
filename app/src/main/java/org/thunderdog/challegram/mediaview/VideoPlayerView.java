@@ -715,11 +715,11 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   }
 
   private void releasePlayer () {
-    // It may report a failure to release its surface at once
+    // It may report a release that timed out at once
     player.removeListener(this);
-    player.setVideoTextureView(null);
-    Views.removeFromParent(targetView);
+    // Before its view goes, whose detachment waits up to 2 s for the playback thread
     player.release();
+    Views.removeFromParent(targetView);
     player = null;
     needPrepareOnSurface = false;
     awaitsDecoders = false;

@@ -1310,6 +1310,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       case ANIMATOR_REVEAL: {
         if (finalFactor == 0f) {
           showCurrentCell();
+          // Before the window goes, as a player whose view goes first waits for its thread
+          mediaView.onMediaActivityPause();
           popupView.onCustomHideAnimationComplete();
           setFullScreen(false);
           if (mode == MODE_SECRET && revealAnimationType == ANIMATION_TYPE_SECRET_CLOSE) {
