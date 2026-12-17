@@ -15,7 +15,6 @@
 package org.thunderdog.challegram.sync;
 
 import android.app.Notification;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
@@ -27,6 +26,7 @@ import androidx.core.app.NotificationManagerCompat;
 import org.thunderdog.challegram.MainActivity;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.telegram.TdlibNotificationManager;
+import org.thunderdog.challegram.telegram.TdlibNotificationUtils;
 import org.thunderdog.challegram.tool.Intents;
 
 import me.vkryl.core.StringUtils;
@@ -38,7 +38,8 @@ public class TemporaryNotification {
       NotificationCompat.Builder b = new NotificationCompat.Builder(context, channelId)
         .setSmallIcon(R.drawable.baseline_feedback_white_24)
         .setContentTitle(title)
-        .setContentIntent(PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), Intents.mutabilityFlags(false)));
+        .setContentIntent(TdlibNotificationUtils.newActivityIntent(0,
+          new Intent(context, MainActivity.class), Intents.mutabilityFlags(false)));
       if (!StringUtils.isEmpty(text)) {
         b.setContentText(text);
       }
