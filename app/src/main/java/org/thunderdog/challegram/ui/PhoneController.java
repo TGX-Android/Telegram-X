@@ -589,6 +589,9 @@ public class PhoneController extends EditBaseController<Void> implements Setting
         codeView.setText(selectedCallingCode);
         MaterialEditTextGroup numberView = (MaterialEditTextGroup) group.getChildAt(2);
         numberView.setText(enteredPhoneNumber);
+        if (isInProgress()) {
+          setPhoneFieldsBlocked(true);
+        }
       }
     };
     adapter.setLockFocusOn(this, mode != MODE_ADD_CONTACT);
@@ -1292,10 +1295,16 @@ public class PhoneController extends EditBaseController<Void> implements Setting
   @Override
   protected void onProgressStateChanged (boolean inProgress) {
     countryView.setBlockedText(inProgress ? countryView.getText().toString() : null);
-    numberView.setBlockedText(inProgress ? numberView.getText().toString() : null);
-    codeView.setBlockedText(inProgress ? codeView.getText().toString() : null);
+    setPhoneFieldsBlocked(inProgress);
     if (mode != MODE_ADD_CONTACT) {
       setStackLocked(inProgress);
+    }
+  }
+
+  private void setPhoneFieldsBlocked (boolean isBlocked) {
+    if (numberView != null && codeView != null) {
+      numberView.setBlockedText(isBlocked ? numberView.getText().toString() : null);
+      codeView.setBlockedText(isBlocked ? codeView.getText().toString() : null);
     }
   }
 
