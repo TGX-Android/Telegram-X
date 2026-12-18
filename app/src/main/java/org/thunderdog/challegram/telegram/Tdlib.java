@@ -493,6 +493,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private final TdlibWallpaperManager wallpaperManager;
   private final TdlibNotificationManager notificationManager;
   private final TdlibFileGenerationManager fileGenerationManager;
+  private final TdlibSendQueue sendQueue;
   private final TdlibSingleUnreadReactionsManager unreadReactionsManager;
   private final TdlibEditMediaManager editMediaManager;
   private final TdlibMessageViewer messageViewer;
@@ -652,6 +653,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       ms = SystemClock.uptimeMillis();
     }
     this.fileGenerationManager = new TdlibFileGenerationManager(this);
+    this.sendQueue = new TdlibSendQueue(this);
     if (needMeasure) {
       Log.v("INITIALIZATION: Tdlib.fileGenerationManager -> %dms", SystemClock.uptimeMillis() - ms);
       ms = SystemClock.uptimeMillis();
@@ -2576,6 +2578,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public TdlibFileGenerationManager filegen () {
     return fileGenerationManager;
+  }
+
+  public TdlibSendQueue sendQueue () {
+    return sendQueue;
   }
 
   public TdlibMessageViewer messageViewer () {
@@ -4982,7 +4988,37 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void sendMessage (long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable TdApi.InputMessageReplyTo replyTo, TdApi.MessageSendOptions options, TdApi.InputMessageContent inputMessageContent, @Nullable RunnableData<TdApi.Message> after) {
-    client().send(new TdApi.SendMessage(chatId, topicId, replyTo, options, null, inputMessageContent), after != null ? result -> {
+    TdApi.SendMessage function =
+      new TdApi.SendMessage(chatId, topicId, replyTo, options, null, inputMessageContent);
+    sendQueue.send(chatId, () -> sendMessageNow(function, after));
+  }
+
+  public void sendMessage (
+    @Nullable TdlibSendQueue.Slot slot,
+    long chatId,
+    @Nullable TdApi.MessageTopic topicId,
+    @Nullable TdApi.InputMessageReplyTo replyTo,
+    TdApi.MessageSendOptions options,
+    TdApi.InputMessageContent inputMessageContent
+  ) {
+    if (slot == null) {
+      sendMessage(chatId, topicId, replyTo, options, inputMessageContent, null);
+      return;
+    }
+    TdApi.SendMessage function =
+      new TdApi.SendMessage(chatId, topicId, replyTo, options, null, inputMessageContent);
+    sendQueue.complete(slot, onSent -> sendMessageNow(function, message -> {
+      if (message != null) {
+        sendQueue.waitUntilSent(message, onSent);
+      } else {
+        onSent.run();
+      }
+    }));
+  }
+
+  private void sendMessageNow (TdApi.SendMessage function,
+                               @Nullable RunnableData<TdApi.Message> after) {
+    client().send(function, after != null ? result -> {
       messageHandler.onResult(result);
       after.runWithData(result instanceof TdApi.Message ? (TdApi.Message) result : null);
     } : messageHandler());
@@ -5312,11 +5348,15 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void forwardMessage (long chatId, @Nullable TdApi.MessageTopic topicId, long fromChatId, long messageId, TdApi.MessageSendOptions options) {
-    client().send(new TdApi.ForwardMessages(chatId, topicId, fromChatId, new long[] {messageId}, options, false, false), messageHandler());
+    sendQueue.send(new TdApi.ForwardMessages(
+      chatId, topicId, fromChatId, new long[] {messageId}, options, false, false
+    ), messageHandler());
   }
 
   public void sendInlineQueryResult (long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable TdApi.InputMessageReplyTo replyTo, TdApi.MessageSendOptions options, long queryId, String resultId) {
-    client().send(new TdApi.SendInlineQueryResultMessage(chatId, topicId, replyTo, options, queryId, resultId, false), messageHandler());
+    sendQueue.send(new TdApi.SendInlineQueryResultMessage(
+      chatId, topicId, replyTo, options, queryId, resultId, false
+    ), messageHandler());
   }
 
   public void sendBotStartMessage (long botUserId, long chatId, String parameter) {

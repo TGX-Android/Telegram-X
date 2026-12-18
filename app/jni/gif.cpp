@@ -973,6 +973,12 @@ static void update_timestamps (JNIEnv *env, VideoInfo *info, jlongArray data) {
         dataArr[4] = timestamp - dataArr[3];
     }
     dataArr[3] = timestamp;
+    if (env->GetArrayLength(data) > 5) {
+      const double duration =
+        1000.0 * (double) info->frame->duration * av_q2d(info->video_stream->time_base);
+      dataArr[5] = std::isfinite(duration) && duration > 0 ?
+        (jlong) std::min(duration, MAX_TIMESTAMP_MS) : 0;
+    }
     env->ReleaseLongArrayElements(data, dataArr, 0);
   }
 }

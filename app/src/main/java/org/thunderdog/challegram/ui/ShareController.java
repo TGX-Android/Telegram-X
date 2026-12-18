@@ -3521,11 +3521,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
 
     if (functions.size() == 1) {
-      tdlib.client().send(functions.get(0), tdlib.messageHandler());
+      tdlib.sendQueue().send(functions.get(0), tdlib.messageHandler());
     } else {
       tdlib.runOnTdlibThread(() -> {
         for (TdApi.Function<?> function : functions) {
-          tdlib.client().send(function, tdlib.messageHandler());
+          tdlib.sendQueue().send(function, tdlib.messageHandler());
         }
       });
     }

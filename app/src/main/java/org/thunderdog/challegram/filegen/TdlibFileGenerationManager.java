@@ -65,13 +65,18 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -80,6 +85,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.StringUtils;
+import me.vkryl.core.lambda.RunnableBool;
+import me.vkryl.core.lambda.RunnableData;
 import me.vkryl.core.unit.ByteUnit;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -108,6 +115,18 @@ public final class TdlibFileGenerationManager {
       }
     }
     return _client;
+  }
+
+  private Executor getGifExecutor () {
+    // Encoding a GIF takes seconds, which files of other generations don't wait for
+    if (_gifExecutor == null) {
+      synchronized (this) {
+        if (_gifExecutor == null) {
+          _gifExecutor = Executors.newSingleThreadExecutor();
+        }
+      }
+    }
+    return _gifExecutor;
   }
 
   ThreadPoolExecutor getContentExecutor () {
@@ -402,6 +421,10 @@ public final class TdlibFileGenerationManager {
       copyContentStream(originalPath, conversion, generationId, destinationPath);
       return;
     }
+    if (conversion.startsWith(GenerationInfo.TYPE_GIF)) {
+      generateGif(new GifGenerationInfo(generationId, originalPath, destinationPath, conversion));
+      return;
+    }
     String thumbPrefix =
       conversion.startsWith(GenerationInfo.TYPE_PHOTO_THUMB) ? GenerationInfo.TYPE_PHOTO_THUMB :
       conversion.startsWith(GenerationInfo.TYPE_VIDEO_THUMB) ? GenerationInfo.TYPE_VIDEO_THUMB :
@@ -640,6 +663,7 @@ public final class TdlibFileGenerationManager {
   // Content input
 
   private ThreadPoolExecutor _contentExecutor;
+  private Executor _gifExecutor;
 
   boolean copy (final long conversionId, final String sourcePath, final Source in, final String destinationPath, final long expectedSize, @Nullable AtomicBoolean isCancelled) {
     boolean ok = true;
@@ -739,6 +763,169 @@ public final class TdlibFileGenerationManager {
         failGeneration(fromPath, conversion, generationId, -1, "Unable to copy file contents");
       }
     });
+  }
+
+  private void generateGif (GifGenerationInfo info) {
+    pendingTasks.put(info.getGenerationId(), info);
+    getGifExecutor().execute(() -> {
+      boolean success = false;
+      try {
+        success = info.convert(tdlib.id());
+      } catch (Throwable t) {
+        Log.e("Cannot convert GIF %s", t, info.conversion);
+      }
+      try {
+        if (success) {
+          finishGeneration(info);
+        } else {
+          failGeneration(info, ERROR_APP_FAILURE, "Unable to convert GIF");
+        }
+      } finally {
+        // Also when TDLib closes, so that keyboard GIFs after it aren't held
+        onGeneratedBeforeSending(info.conversion, null, success);
+      }
+    });
+  }
+
+  private static final class GenerationBeforeSending {
+    final GifGenerationInfo.Encoding encoding;
+    final RunnableBool after;
+    TdApi.File file;
+    Boolean isGenerated;
+
+    GenerationBeforeSending (GifGenerationInfo.Encoding encoding, RunnableBool after) {
+      this.encoding = encoding;
+      this.after = after;
+    }
+  }
+
+  private final Map<String, GenerationBeforeSending> generationsBeforeSending = new HashMap<>();
+  private final ArrayDeque<Runnable> waitingKeyboardGifs = new ArrayDeque<>();
+  private boolean isGeneratingKeyboardGif;
+
+  public void generateBeforeSending (@Nullable GifGenerationInfo.KeyboardGif gif,
+                                     boolean isSecretChat,
+                                     RunnableData<GifGenerationInfo.Encoding> after) {
+    // One GIF at a time, so that they're sent in the order they came
+    Runnable generation = () -> generateBeforeSending(gif, 0, isSecretChat, encoding -> {
+      try {
+        after.runWithData(encoding);
+      } finally {
+        if (gif != null) {
+          gif.deleteCopy();
+        }
+        Runnable next;
+        synchronized (waitingKeyboardGifs) {
+          next = waitingKeyboardGifs.poll();
+          isGeneratingKeyboardGif = next != null;
+        }
+        if (next != null) {
+          next.run();
+        }
+      }
+    });
+    synchronized (waitingKeyboardGifs) {
+      if (isGeneratingKeyboardGif) {
+        waitingKeyboardGifs.add(generation);
+        return;
+      }
+      isGeneratingKeyboardGif = true;
+    }
+    generation.run();
+  }
+
+  private void generateBeforeSending (@Nullable GifGenerationInfo.KeyboardGif gif, int index,
+                                      boolean isSecretChat,
+                                      RunnableData<GifGenerationInfo.Encoding> after) {
+    if (gif == null || index == gif.encodings.size() || gif.isCancelled()) {
+      after.runWithData(null);
+      return;
+    }
+    GifGenerationInfo.Encoding encoding = gif.encodings.get(index);
+    String conversion = encoding.file.conversion;
+    RunnableBool next = isGenerated -> {
+      if (isGenerated) {
+        after.runWithData(encoding);
+      } else {
+        generateBeforeSending(gif, index + 1, isSecretChat, after);
+      }
+    };
+    synchronized (generationsBeforeSending) {
+      generationsBeforeSending.put(conversion, new GenerationBeforeSending(encoding, next));
+    }
+    TdApi.FileType fileType =
+      isSecretChat ? new TdApi.FileTypeSecret() :
+      encoding.isSticker ? new TdApi.FileTypeSticker() :
+      new TdApi.FileTypeAnimation();
+    tdlib.send(new TdApi.PreliminaryUploadFile(encoding.file, fileType, 1), (file, error) -> {
+      if (error != null) {
+        Log.e("Unable to generate a GIF of a keyboard: %s", TD.toErrorString(error));
+      }
+      onGeneratedBeforeSending(conversion, file, error != null ? false : null);
+    });
+  }
+
+  private void onGeneratedBeforeSending (String conversion, @Nullable TdApi.File file,
+                                         @Nullable Boolean isGenerated) {
+    GenerationBeforeSending generation;
+    synchronized (generationsBeforeSending) {
+      generation = generationsBeforeSending.get(conversion);
+      if (generation != null) {
+        if (file != null) {
+          generation.file = file;
+        }
+        if (isGenerated != null) {
+          generation.isGenerated = isGenerated;
+        }
+        boolean isDone = Boolean.FALSE.equals(generation.isGenerated) ||
+          (generation.file != null && generation.isGenerated != null);
+        if (!isDone) {
+          return;
+        }
+        generationsBeforeSending.remove(conversion);
+      }
+    }
+    if (generation == null) {
+      // The file of a generation that failed or was cancelled before TDLib returned it
+      if (file != null && isGenerated == null) {
+        discardGenerated(file);
+      }
+      return;
+    }
+    if (generation.isGenerated) {
+      generation.encoding.setGeneratedFile(generation.file);
+    } else if (generation.file != null) {
+      discardGenerated(generation.file);
+    }
+    generation.after.runWithBool(generation.isGenerated);
+  }
+
+  public void cancelBeforeSending (List<GifGenerationInfo.KeyboardGif> gifs) {
+    // All marked first, so that the end of one doesn't start the generation of the next
+    Set<GifGenerationInfo.Encoding> encodings = new HashSet<>();
+    for (GifGenerationInfo.KeyboardGif gif : gifs) {
+      gif.cancel();
+      encodings.addAll(gif.encodings);
+    }
+    List<String> conversions = new ArrayList<>();
+    synchronized (generationsBeforeSending) {
+      for (Map.Entry<String, GenerationBeforeSending> entry : generationsBeforeSending.entrySet()) {
+        if (encodings.contains(entry.getValue().encoding)) {
+          conversions.add(entry.getKey());
+        }
+      }
+    }
+    for (String conversion : conversions) {
+      onGeneratedBeforeSending(conversion, null, false);
+    }
+    for (GifGenerationInfo.KeyboardGif gif : gifs) {
+      gif.deleteCopy();
+    }
+  }
+
+  public void discardGenerated (TdApi.File file) {
+    tdlib.client().send(new TdApi.CancelPreliminaryUploadFile(file.id), tdlib.silentHandler());
+    tdlib.client().send(new TdApi.DeleteFile(file.id), tdlib.silentHandler());
   }
 
   private void exportLanguage (final long conversionId, final String conversion, final String destinationPath) {
@@ -1452,7 +1639,8 @@ public final class TdlibFileGenerationManager {
   public static final int SMALL_THUMB_RESOLUTION = 90;
   public static final int BIG_THUMB_RESOLUTION = 320;
 
-  private static TdApi.InputThumbnail newThumbnail (TdApi.InputFile inputFile, int maxResolution, int width, int height) {
+  static TdApi.InputThumbnail newThumbnail (TdApi.InputFile inputFile, int maxResolution, int width,
+                                            int height) {
     if (inputFile == null)
       return null;
     if (Math.max(width, height) > maxResolution) {

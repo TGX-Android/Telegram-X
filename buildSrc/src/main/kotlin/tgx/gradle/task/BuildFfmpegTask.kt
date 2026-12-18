@@ -205,6 +205,10 @@ abstract class BuildFfmpegTask : BuildNativeLibraryTask() {
         fatal("Unsupported abi: $abi")
       }
     }
+    if (!sdkVariant.isLegacy) {
+      // Video stickers from GIFs of keyboards, encoded by libvpx of calls, which legacy lacks
+      extraParams += "--enable-muxer=webm"
+    }
     val cc = "${requireFile(prebuilt.resolveNdkBinary(
       "bin/clang"
     )).toPosixPath()} --target=${ndkAbi}${androidApiLevel}"

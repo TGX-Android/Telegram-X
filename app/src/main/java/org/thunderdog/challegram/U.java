@@ -146,6 +146,7 @@ import org.thunderdog.challegram.widget.NoScrollTextView;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -2891,10 +2892,6 @@ public class U {
     }
   }
 
-  public static int readShort (InputStream is) throws IOException {
-    return is.read() | (is.read() << 8);
-  }
-
   public static InputStream openInputStream (String path) throws Throwable {
     InputStream is;
     if (path.startsWith("content://")) {
@@ -2908,126 +2905,69 @@ public class U {
     return is;
   }
 
-  private static void skipGIFBlock (InputStream in) throws IOException {
-    int blockSize = in.read();
-    long count;
-    int n = 0;
-    while (n < blockSize) {
-      count = in.skip(blockSize - n);
-      if (count == -1) {
-        break;
+  private static void skipGifBytes (InputStream in, long count) throws IOException {
+    while (count > 0) {
+      long skipped = in.skip(count);
+      if (skipped <= 0) {
+        if (in.read() == -1) {
+          throw new EOFException();
+        }
+        skipped = 1;
       }
-      n += count;
+      count -= skipped;
     }
-    if (n < blockSize)
-      throw new IllegalArgumentException();
   }
 
-  private static byte[] readGIFBlock (InputStream in, int sizeLimit) throws IOException {
-    int blockSize = in.read();
-    int n = 0;
-    if (sizeLimit != -1 && sizeLimit < blockSize)
-      throw new IllegalArgumentException("block size: " + blockSize + ", limit: " + sizeLimit);
-    byte[] block = new byte[blockSize];
-    if (blockSize > 0) {
-      int count;
-      while (n < blockSize) {
-        count = in.read(block, n, blockSize - n);
-        if (count == -1) {
-          break;
-        }
-        n += count;
-      }
-      if (n < blockSize) {
-        throw new IllegalArgumentException();
-      }
+  private static void skipGifSubBlocks (InputStream in) throws IOException {
+    int size;
+    while ((size = in.read()) > 0) {
+      skipGifBytes(in, size);
     }
-    return block;
+    if (size == -1) {
+      throw new EOFException();
+    }
+  }
+
+  private static int readGifByte (InputStream in) throws IOException {
+    int value = in.read();
+    if (value == -1) {
+      throw new EOFException();
+    }
+    return value;
   }
 
   public static boolean isAnimatedGIF (InputStream in) throws IOException {
-    /*if (true) {
-      GifDecoder decoder = new GifDecoder(in, true);
-      return decoder.getFrameCount() > 1;
-    }*/
-    // ID
-    StringBuilder b = new StringBuilder(6);
-    for (int i = 0; i < 6; i++) {
-      b.append((char) in.read());
+    // More than one image: keyboards' GIFs may lack NETSCAPE2.0 or have it after the first frame
+    if (readGifByte(in) != 'G' || readGifByte(in) != 'I' || readGifByte(in) != 'F') {
+      throw new IllegalArgumentException("Not a GIF");
     }
-    String id = b.toString();
-    if (!id.startsWith("GIF"))
-      throw new IllegalArgumentException("Unknown file id: " + id);
-
-    // Logical Screen Descriptor
-    int width = U.readShort(in);
-    int height = U.readShort(in);
-    int packed = in.read();
-    boolean gctFlag = (packed & 0x80) != 0; // 1 : global color table flag
-    // 2-4 : color resolution
-    // 5 : gct sort flag
-    int gctSize = 2 << (packed & 7); // 6-8 : gct size
-    int bgIndex = in.read(); // background color index
-    int pixelAspect = in.read(); // pixel aspect ratio
-
-    if (gctFlag) {
-      long nbytes = 3L * gctSize;
-      while(nbytes > 0) {
-        long skip = in.skip(nbytes);
-        if (skip <= 0)
-          break;
-        nbytes -= skip;
-      }
-      if (nbytes != 0)
-        throw new IllegalArgumentException();
+    skipGifBytes(in, 3 + 4); // version, then width and height
+    int screenFlags = readGifByte(in);
+    skipGifBytes(in, 2); // background color and aspect ratio
+    if (BitwiseUtils.hasFlag(screenFlags, 0x80)) {
+      skipGifBytes(in, 3L * (2 << (screenFlags & 7)));
     }
-
+    int imageCount = 0;
     while (true) {
-      int code = in.read();
-      switch (code) {
-        case 0x2c: // image separator
-          return false;
-        case 0x21:
-          code = in.read();
-          switch (code) {
-            case 0xf9: // graphics control extension
-              return false;
-
-            case 0xff: { // application extension
-              /*int blockSize = in.read();
-              if (blockSize != 11)
-                return true;
-              try {
-                b = new StringBuilder(blockSize);
-                for (int i = 0; i < blockSize; i++) {
-                  b.append((char) in.read());
-                }
-                if (b.toString().equals("NETSCAPE2.0")) {
-                  byte[] block = readGIFBlock(in, -1);
-                  if (block[0] == 1) {
-                    // loop count sub-block
-                    int b1 = ((int) block[1]) & 0xff;
-                    int b2 = ((int) block[2]) & 0xff;
-                    int loopCount = (b2 << 8) | b1;
-                    return loopCount == 0 || loopCount != 1;
-                  }
-                }
-              } catch (Throwable t) {
-                Log.e(t);
-              }*/
-              return true;
-            }
-
-            case 0xfe: // comment extension
-            case 0x01: // plain text extension
-            default:
-              skipGIFBlock(in);
+      switch (in.read()) {
+        case 0x2c: { // image descriptor
+          if (++imageCount > 1) {
+            return true;
           }
-          continue;
-        case 0x3b: // terminator
-          return false;
-        case 0x00: // bad byte, but keep going and see what happens break;
-        default:
+          skipGifBytes(in, 8); // position and size
+          int imageFlags = readGifByte(in);
+          if (BitwiseUtils.hasFlag(imageFlags, 0x80)) {
+            skipGifBytes(in, 3L * (2 << (imageFlags & 7)));
+          }
+          readGifByte(in); // minimum code size of LZW
+          skipGifSubBlocks(in);
+          break;
+        }
+        case 0x21: // extension
+          readGifByte(in);
+          skipGifSubBlocks(in);
+          break;
+        default: // the trailer, 0x3b, or the end of a broken file
           return false;
       }
     }

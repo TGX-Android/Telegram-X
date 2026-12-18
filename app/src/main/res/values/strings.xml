@@ -2018,6 +2018,7 @@
   <string name="SelectMessagesInBetween">Select messages in between</string>
   <string name="ProcessingFile">Processing…</string>
   <string name="ProcessingFileWait">Processing files. Please wait…</string>
+  <string name="PreparingGif">Preparing GIF…</string>
   <string name="AreYouSureDeleteThisChat">Do you want to permanently delete this chat?</string>
   <string name="UserRestricted">Sorry, you were restricted by chat admins from performing this action.</string>
   <string name="HashtagDeleteHint">Remove this hashtag from suggestions?</string>

@@ -221,6 +221,7 @@ set(NATIVE_SOURCES
   utils.cpp
   image.c
   gif.cpp
+  encoders.cpp
   views.c
   bridge.cpp
   syntax.cpp
