@@ -15,12 +15,21 @@
 package org.thunderdog.challegram.service
 
 import org.drinkless.tdlib.TdApi.DeviceTokenFirebaseCloudMessaging
+import org.thunderdog.challegram.BuildConfig
 import org.thunderdog.challegram.push.DefaultFirebaseMessagingService
 import tgx.bridge.PushManagerBridge.onNewToken
 
-@Suppress("MissingFirebaseInstanceTokenRefresh")
 class FirebaseListenerService : DefaultFirebaseMessagingService() {
+  @Suppress("OVERRIDE_DEPRECATION")
+  override fun onNewToken(newToken: String) {
+    if (!BuildConfig.FIREBASE_INSTALLATION_ID_ENABLED) {
+      onNewToken(this, DeviceTokenFirebaseCloudMessaging(newToken, true))
+    }
+  }
+
   override fun onRegistered(installationId: String) {
-    onNewToken(this, DeviceTokenFirebaseCloudMessaging(installationId, true))
+    if (BuildConfig.FIREBASE_INSTALLATION_ID_ENABLED) {
+      onNewToken(this, DeviceTokenFirebaseCloudMessaging(installationId, true))
+    }
   }
 }

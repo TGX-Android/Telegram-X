@@ -661,6 +661,11 @@ android {
 
         buildConfigBool("CALLS_AVAILABLE", !variant.isLegacy)
 
+        val firebaseInstallationIdEnabled =
+          !config.useLegacyFcmToken && "sinceMarshmallow" in findExtraFolders(variant)
+        buildConfigBool("FIREBASE_INSTALLATION_ID_ENABLED", firebaseInstallationIdEnabled)
+        manifestPlaceholders["firebaseInstallationIdEnabled"] = firebaseInstallationIdEnabled
+
         val selectedMinSdk = maxOf(
           variant.minSdk,
           Config.MIN_SDK_VERSION_HUAWEI.takeIf { config.isHuaweiBuild } ?: 0,
