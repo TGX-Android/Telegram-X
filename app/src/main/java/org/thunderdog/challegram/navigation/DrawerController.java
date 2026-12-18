@@ -238,6 +238,7 @@ public class DrawerController extends ViewController<Void> implements
   @Override
   public void dispatchSystemInsets (View parentView, ViewGroup.MarginLayoutParams originalParams, Rect legacyInsets, Rect insets, Rect insetsWithoutIme, Rect systemInsets, Rect systemInsetsWithoutIme, boolean fitsSystemWindows) {
     super.dispatchSystemInsets(parentView, originalParams, legacyInsets, insets, insetsWithoutIme, systemInsets, systemInsetsWithoutIme, fitsSystemWindows);
+    setBottomInset(insets.bottom, insetsWithoutIme.bottom);
     originalParams.bottomMargin = 0;
     originalParams.leftMargin = 0;
     recyclerView.setPadding(systemInsets.left, 0, 0, systemInsets.bottom);

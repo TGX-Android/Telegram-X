@@ -1923,6 +1923,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         if (footerView != null) {
           footerView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(56f) + extraBottomInsetWithoutIme, Gravity.BOTTOM));
           Views.setPaddingBottom(footerView, extraBottomInsetWithoutIme);
+          Views.setBottomMargin(recyclerView, Screen.dp(56f) + extraBottomInsetWithoutIme);
         }
         Views.applyBottomInset(recyclerView, footerView == null ? extraBottomInsetWithoutIme : 0);
         Views.setBottomMargin(shadowView, Screen.dp(56f) + extraBottomInsetWithoutIme);
