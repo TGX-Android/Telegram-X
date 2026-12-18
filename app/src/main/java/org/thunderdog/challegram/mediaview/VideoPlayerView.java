@@ -35,6 +35,7 @@ import androidx.media3.common.Effect;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
@@ -83,6 +84,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import tgx.player.OriginalVideoFailures;
@@ -743,6 +745,8 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       hasRetriedVideo = false;
       preferAudioExtensions = Config.PREFER_AUDIO_EXTENSIONS;
       preferVideoExtensions = Config.PREFER_VIDEO_EXTENSIONS;
+      playbackSpeed = 1f; // @MadeByLLM("gemini")
+      temporaryFastForward = false; // @MadeByLLM("gemini")
     }
     setVideo(mediaItem, false);
   }
@@ -844,6 +848,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       );
       this.player.addListener(this);
       checkMuted();
+      checkPlaybackSpeed(); // @MadeByLLM("gemini")
       this.player.setVideoTextureView(renderView);
       if (chosenMimeType != null) {
         // HLS may have the video in other codecs, whose hardware decoders would come first
@@ -943,6 +948,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       this.appliedEffectsId = makeEffectsId(cropState);
     }
     this.originalSource = source;
+    checkPlaybackSpeed(); // @MadeByLLM("gemini")
     this.trimStartUs = this.trimEndUs = -1;
     if (mediaItem.needTrim()) {
       setTrim(mediaItem.getTrimStartUs(), mediaItem.getTrimEndUs());
@@ -1169,6 +1175,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       if (player != null) {
         player.setPlayWhenReady(false);
       }
+      temporaryFastForward = false; // @MadeByLLM("gemini")
       setPlaying(false);
       setVideo(null, false);
       isDetached = true;
@@ -1458,6 +1465,77 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (player != null) {
       player.setVolume(muted ? 0f : 1f);
     }
+  }
+
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  private float playbackSpeed = 1f;
+  @MadeByLLM("gemini")
+  private boolean temporaryFastForward;
+
+  @MadeByLLM("gemini")
+  public void setPlaybackSpeed (float speed) {
+    if (speed <= 0f) {
+      speed = 1f;
+    }
+    if (this.playbackSpeed != speed) {
+      this.playbackSpeed = speed;
+      checkPlaybackSpeed();
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public float getPlaybackSpeed () {
+    return playbackSpeed;
+  }
+
+  @MadeByLLM("gemini")
+  public float setTemporaryFastForward (boolean enabled) {
+    if (this.temporaryFastForward != enabled) {
+      this.temporaryFastForward = enabled;
+      checkPlaybackSpeed();
+    }
+    return getEffectivePlaybackSpeed();
+  }
+
+  @MadeByLLM("gemini")
+  public boolean isTemporaryFastForward () {
+    return temporaryFastForward;
+  }
+
+  @MadeByLLM("gemini")
+  public float getEffectivePlaybackSpeed () {
+    if (temporaryFastForward) {
+      // Step up to 2.5x if persistent speed is already 2x so long-press still accelerates playback.
+      return playbackSpeed >= 2f ? 2.5f : 2f;
+    }
+    return playbackSpeed;
+  }
+
+  @MadeByLLM("gemini")
+  private void checkPlaybackSpeed () {
+    if (player != null) {
+      float speed = getEffectivePlaybackSpeed();
+      PlaybackParameters parameters = speed == 1f
+        ? PlaybackParameters.DEFAULT
+        : new PlaybackParameters(speed, speed > 1f ? 0.98f : 1f);
+      player.setPlaybackParameters(parameters);
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public boolean seekBy (long deltaMs) {
+    if (player == null) {
+      return false;
+    }
+    long duration = player.getDuration();
+    if (duration == C.TIME_UNSET || duration <= 0) {
+      return false;
+    }
+    long current = Math.max(0L, player.getCurrentPosition());
+    long target = Math.max(0L, Math.min(duration, current + deltaMs));
+    player.seekTo(target);
+    updateTimes();
+    return true;
   }
 
   private boolean playNeeded;
