@@ -1032,6 +1032,7 @@
   <item type="id" name="btn_secret_pushStats" />
   <item type="id" name="btn_secret_pushTtl" />
   <item type="id" name="btn_secret_pushToken" />
+  <item type="id" name="btn_secret_pushTokenType" />
   <item type="id" name="btn_secret_pushDate" />
   <item type="id" name="btn_secret_pushDuration" />
   <item type="id" name="btn_secret_pushConfig" />

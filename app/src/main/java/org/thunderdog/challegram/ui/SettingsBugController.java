@@ -437,6 +437,27 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
     }
   }
 
+  private static String toTokenType (@Nullable TdApi.DeviceToken deviceToken) {
+    if (deviceToken == null) {
+      return "null";
+    }
+    switch (deviceToken.getConstructor()) {
+      case TdApi.DeviceTokenFirebaseCloudMessaging.CONSTRUCTOR: {
+        // A legacy token is "<instance id>:APA91b...", a Firebase Installation ID has no colon
+        String token = ((TdApi.DeviceTokenFirebaseCloudMessaging) deviceToken).token;
+        return token.indexOf(':') != -1 ? "Legacy FCM token" : "Firebase Installation ID";
+      }
+      case TdApi.DeviceTokenHuaweiPush.CONSTRUCTOR:
+        return "Huawei Push Kit token";
+      case TdApi.DeviceTokenSimplePush.CONSTRUCTOR:
+        return "Simple Push endpoint";
+      default: {
+        Td.assertDeviceToken_de4a4f61();
+        throw Td.unsupported(deviceToken);
+      }
+    }
+  }
+
   @Override
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     checkLogSize(false);
@@ -521,6 +542,12 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
             default:
               view.setData("Unknown");
               break;
+          }
+        } else if (itemId == R.id.btn_secret_pushTokenType) {
+          if (tdlib.context().getTokenState() == TdlibManager.TokenState.OK) {
+            view.setData(toTokenType(tdlib.context().getToken()));
+          } else {
+            view.setData("Unknown");
           }
         } else if (itemId == R.id.btn_secret_pushConfig) {
           String configuration = DeviceTokenRetrieverInstance.get().getConfiguration();
@@ -724,6 +751,14 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
           items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
         }
         items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_secret_pushToken, 0, "Token", false));
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+        items.add(new ListItem(
+          ListItem.TYPE_VALUED_SETTING_COMPACT,
+          R.id.btn_secret_pushTokenType,
+          0,
+          "Type",
+          false
+        ));
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_secret_pushStats, 0, "Packages received", false));
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
@@ -1052,6 +1087,7 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
   public void onTokenStateChanged (int newState, @Nullable String error, @Nullable Throwable fullError) {
     runOnUiThreadOptional(() -> {
       adapter.updateValuedSettingById(R.id.btn_secret_pushToken);
+      adapter.updateValuedSettingById(R.id.btn_secret_pushTokenType);
     });
   }
 
