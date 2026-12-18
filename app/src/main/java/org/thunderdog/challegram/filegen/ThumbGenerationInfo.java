@@ -66,9 +66,19 @@ public class ThumbGenerationInfo extends GenerationInfo implements AbstractVideo
   public static final int TYPE_PHOTO = 0;
   public static final int TYPE_VIDEO = 1;
   public static final int TYPE_MUSIC = 2;
+  // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+  public static final int TYPE_PDF = 3;
+  // endregion
 
   public static String makeConversion (int type, @Nullable String sourceConversion, int targetResolution) {
-    return (type == TYPE_MUSIC ? TYPE_MUSIC_THUMB : type == TYPE_VIDEO ? TYPE_VIDEO_THUMB : TYPE_PHOTO_THUMB) + (targetResolution == TdlibFileGenerationManager.SMALL_THUMB_RESOLUTION || targetResolution == 0 ? "" : Integer.toString(targetResolution)) + (sourceConversion != null ? sourceConversion : "");
+    // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+    String prefix =
+      type == TYPE_MUSIC ? TYPE_MUSIC_THUMB :
+      type == TYPE_VIDEO ? TYPE_VIDEO_THUMB :
+      type == TYPE_PDF ? TYPE_PDF_THUMB :
+      TYPE_PHOTO_THUMB;
+    // endregion
+    return prefix + (targetResolution == TdlibFileGenerationManager.SMALL_THUMB_RESOLUTION || targetResolution == 0 ? "" : Integer.toString(targetResolution)) + (sourceConversion != null ? sourceConversion : "");
   }
 
   @Override
