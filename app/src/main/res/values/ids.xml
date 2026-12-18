@@ -1018,6 +1018,7 @@
   <item type="id" name="btn_secret_tgcalls" />
   <item type="id" name="btn_secret_tgcallsOptions" />
   <item type="id" name="btn_secret_sendAllChangeLogs" />
+  <item type="id" name="btn_secret_resetLogoutTokens" />
   <item type="id" name="btn_secret_copyLanguageCodes" />
   <item type="id" name="btn_resetLocalData" />
   <item type="id" name="btn_secret_deleteProfilePhoto" />

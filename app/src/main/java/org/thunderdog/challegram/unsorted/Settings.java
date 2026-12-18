@@ -290,6 +290,7 @@ public class Settings {
   }
 
   private static final String KEY_TDLIB_AUTHENTICATION_TOKENS = "settings_authentication_token";
+  private static final String KEY_RESET_LOGOUT_TOKENS = "settings_authentication_token_reset";
   private static final String KEY_TDLIB_CRASH_PREFIX = "settings_tdlib_crash";
 
   private static final String KEY_APP_COMMIT_DATE = "app_commit_date";
@@ -6782,7 +6783,10 @@ public class Settings {
 
   private List<String> authenticationTokens;
 
-  public void trackAuthenticationToken (String token) {
+  public synchronized void trackAuthenticationToken (String token) {
+    if (ArrayUtils.contains(pmc.getStringArray(KEY_RESET_LOGOUT_TOKENS), token)) {
+      return;
+    }
     List<String> tokens = getAuthenticationTokensList();
     if (!tokens.contains(token)) {
       tokens.add(token);
@@ -6793,7 +6797,7 @@ public class Settings {
     }
   }
 
-  public List<String> getAuthenticationTokensList () {
+  public synchronized List<String> getAuthenticationTokensList () {
     if (authenticationTokens == null) {
       authenticationTokens = new ArrayList<>();
       String[] tokens = pmc.getStringArray(KEY_TDLIB_AUTHENTICATION_TOKENS);
@@ -6804,8 +6808,20 @@ public class Settings {
     return authenticationTokens;
   }
 
-  public String[] getAuthenticationTokens () {
+  public synchronized String[] getAuthenticationTokens () {
     return getAuthenticationTokensList().toArray(new String[0]);
+  }
+
+  public synchronized void resetAuthenticationTokens () {
+    // TDLib sends the token of each authorized account again at every start
+    List<String> resetTokens = new ArrayList<>(getAuthenticationTokensList());
+    String[] previousTokens = pmc.getStringArray(KEY_RESET_LOGOUT_TOKENS);
+    if (previousTokens != null) {
+      Collections.addAll(resetTokens, previousTokens);
+    }
+    pmc.putStringArray(KEY_RESET_LOGOUT_TOKENS, resetTokens.toArray(new String[0]));
+    pmc.remove(KEY_TDLIB_AUTHENTICATION_TOKENS);
+    authenticationTokens = new ArrayList<>();
   }
 
   // Tdlib crash

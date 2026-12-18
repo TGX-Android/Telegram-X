@@ -579,6 +579,9 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
           }
         } else if (itemId == R.id.btn_secret_dontReadMessages) {
           view.getToggler().setRadioEnabled(Settings.instance().dontReadMessages(), isUpdate);
+        } else if (itemId == R.id.btn_secret_resetLogoutTokens) {
+          int count = Settings.instance().getAuthenticationTokensList().size();
+          view.setData(count == 1 ? "1 token" : count + " tokens");
         } else if (itemId == R.id.btn_log_files) {
           final boolean isEnabled = !Log.isCapturing() && filesLoaded && !isDeleting && logFiles != null && !logFiles.isEmpty();
           if (isUpdate) {
@@ -851,6 +854,14 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
               items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
               items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_secret_sendAllChangeLogs, 0, "Send all change logs", false));
             }
+            items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+            items.add(new ListItem(
+              ListItem.TYPE_VALUED_SETTING_COMPACT,
+              R.id.btn_secret_resetLogoutTokens,
+              0,
+              "Reset logout tokens",
+              false
+            ));
           }
 
           if (testerLevel >= Tdlib.TesterLevel.CREATOR) {
@@ -1502,6 +1513,13 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
       Settings.instance().removeScrollPositions(tdlib.accountId(), null);
     } else if (viewId == R.id.btn_secret_sendAllChangeLogs) {
       tdlib.checkChangeLogs(false, true);
+    } else if (viewId == R.id.btn_secret_resetLogoutTokens) {
+      showConfirm(
+        "Reset logout tokens?", "Reset", R.drawable.baseline_delete_24, OptionColor.RED, () -> {
+          Settings.instance().resetAuthenticationTokens();
+          adapter.updateValuedSettingById(R.id.btn_secret_resetLogoutTokens);
+        }
+      );
     } else if (viewId == R.id.btn_secret_readAllChats) {
       showConfirm(Lang.getString(R.string.ReadAllChatsInfo), null, () ->
         tdlib.readAllChats(ChatPosition.CHAT_LIST_MAIN, readCount ->
