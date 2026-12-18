@@ -1075,6 +1075,7 @@
   <item type="id" name="btn_tdlib_clearLogs" />
   <item type="id" name="btn_tdlib_androidLogs" />
   <item type="id" name="btn_tdlib_debugDatacenter" />
+  <item type="id" name="btn_tdlib_newAuthKey" />
 
   <item type="id" name="btn_viewMemberMessages" />
   <item type="id" name="btn_viewAdminActions" />

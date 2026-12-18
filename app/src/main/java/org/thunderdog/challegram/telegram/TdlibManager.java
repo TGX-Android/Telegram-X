@@ -1559,16 +1559,21 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   }
 
   public int newAccount (boolean isDebug) {
-    return newAccount(isDebug ? Tdlib.Mode.DEBUG : Tdlib.Mode.NORMAL);
+    return newAccount(isDebug, false);
+  }
+
+  public int newAccount (boolean isDebug, boolean forceNew) {
+    return newAccount(isDebug ? Tdlib.Mode.DEBUG : Tdlib.Mode.NORMAL, forceNew);
   }
 
   public int serviceAccountId () {
-    return newAccount(Tdlib.Mode.SERVICE);
+    return newAccount(Tdlib.Mode.SERVICE, false);
   }
 
-  public int newAccount (@Tdlib.Mode int instanceMode) {
+  public int newAccount (@Tdlib.Mode int instanceMode, boolean forceNew) {
     for (TdlibAccount account : accounts) {
-      if (account.id != currentAccount.id && account.isUnauthorized() && !account.isLoggingOut()) {
+      if (!forceNew && account.id != currentAccount.id &&
+        account.isUnauthorized() && !account.isLoggingOut()) {
         if ((instanceMode == Tdlib.Mode.SERVICE) != (account.tdlibInstanceMode() == Tdlib.Mode.SERVICE)) {
           // ignore all other types of TdlibAccount, if we are looking for Mode.SERVICE account
           // and ignore service TdlibAccount, if we are looking for non-serivce TdlibAccount
