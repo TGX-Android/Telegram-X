@@ -6209,7 +6209,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private String lastReportedConnectionParams;
 
   public void checkConnectionParams () {
-    checkConnectionParams(client(), false);
+    performOptional(client -> checkConnectionParams(client, false), null);
   }
 
   private TdApi.DeviceToken getRegisteredDeviceToken () {
