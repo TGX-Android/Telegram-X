@@ -1636,7 +1636,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public String authPhoneNumberFormatted () {
-    return hasAuthPhoneNumber() ? Strings.formatPhone("+" + authPhoneCode + authPhoneNumber, false, true) : "";
+    return hasAuthPhoneNumber() ? Strings.formatPhone("+" + authPhoneCode + authPhoneNumber) : "";
   }
 
   public String robotLoginCode () {

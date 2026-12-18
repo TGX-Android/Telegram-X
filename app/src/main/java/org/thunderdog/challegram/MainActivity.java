@@ -604,7 +604,8 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       case TdApi.AuthorizationStateWaitCode.CONSTRUCTOR: {
         TdApi.AuthorizationStateWaitCode state = (TdApi.AuthorizationStateWaitCode) authState;
         PasswordController c = new PasswordController(this, tdlib);
-        c.setArguments(new PasswordController.Args(PasswordController.MODE_CODE, state, tdlib.authPhoneNumberFormatted()));
+        String phone = Strings.formatPhone(state.codeInfo.phoneNumber);
+        c.setArguments(new PasswordController.Args(PasswordController.MODE_CODE, state, phone));
         return c;
       }
       case TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR: {
