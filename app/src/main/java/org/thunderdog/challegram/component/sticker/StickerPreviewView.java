@@ -287,7 +287,10 @@ public class StickerPreviewView extends FrameLayoutFix implements FactorAnimator
       stickerHeight = (int) Math.floor(currentSticker.getHeight() * currentSticker.getDisplayScale());
 
       stickerMaxWidth = Math.min(Screen.dp(190f), Screen.smallestSide() - Screen.dp(86f));
-      if (Math.max(stickerWidth, stickerHeight) != stickerMaxWidth) {
+      if (stickerWidth <= 0 || stickerHeight <= 0) {
+        // TDLib gives video stickers without sizes in their files 0x0
+        stickerWidth = stickerHeight = stickerMaxWidth;
+      } else if (Math.max(stickerWidth, stickerHeight) != stickerMaxWidth) {
         float ratio = Math.min((float) stickerMaxWidth / (float) stickerWidth, (float) stickerMaxWidth / (float) stickerHeight);
         stickerWidth = (int) ((float) stickerWidth * ratio);
         stickerHeight = (int) ((float) stickerHeight * ratio);
