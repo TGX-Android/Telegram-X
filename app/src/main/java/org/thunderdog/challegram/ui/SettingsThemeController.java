@@ -395,6 +395,16 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_chatListStyle, 0, R.string.ChatListStyle));
 
+      // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(
+        ListItem.TYPE_SETTING,
+        R.id.btn_tgxBottomNavigation,
+        0,
+        R.string.TgxBottomNavigation
+      ));
+      // endregion
+
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_chatBackground, 0, R.string.Wallpaper));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
@@ -1198,6 +1208,10 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       Settings.instance().setNewSetting(Settings.SETTING_FLAG_BATMAN_POLL_TRANSITIONS, adapter.toggleView(v));
     } else if (viewId == R.id.btn_chatListStyle) {
       showChatListOptions();
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    } else if (viewId == R.id.btn_tgxBottomNavigation) {
+      navigateTo(new SettingsBottomNavigationController(context, tdlib));
+    // endregion
     } else if (viewId == R.id.btn_instantViewMode) {
       showInstantViewOptions();
     } else if (viewId == R.id.btn_chatSwipes) {

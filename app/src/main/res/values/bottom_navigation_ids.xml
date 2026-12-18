@@ -1,0 +1,21 @@
+<resources>
+  <item name="controller_tgxBottomNavigation" type="id" />
+  <item name="controller_tgxNews" type="id" />
+  <item name="btn_tgxBottomNavigation" type="id" />
+  <item name="btn_tgxBottomNavigationEnabled" type="id" />
+  <item name="btn_tgxBottomNavigationGlass" type="id" />
+  <item name="btn_tgxBottomNavigationItem" type="id" />
+  <item name="btn_tgxBottomNavigationAdd" type="id" />
+  <item name="btn_tgxBottomNavigationReset" type="id" />
+  <item name="btn_tgxNewsRefresh" type="id" />
+  <item name="btn_tgxNewsMore" type="id" />
+  <item name="btn_tgxNewsPost" type="id" />
+  <item name="controller_tgxNewsSources" type="id" />
+  <item name="btn_tgxNewsSources" type="id" />
+  <item name="btn_tgxNewsSource" type="id" />
+  <item name="btn_tgxNewsFollowing" type="id" />
+  <item name="btn_tgxNewsAddRss" type="id" />
+  <item name="btn_tgxNewsAddChannel" type="id" />
+  <item name="btn_tgxNewsArticle" type="id" />
+  <item name="btn_tgxNewsRetry" type="id" />
+</resources>

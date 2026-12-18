@@ -1,0 +1,34 @@
+<resources>
+  <string name="TgxBottomNavigation">Bottom navigation</string>
+  <string name="TgxBottomNavigationEnabled">Show bottom navigation bar</string>
+  <string name="TgxBottomNavigationGlass">Translucent glass</string>
+  <string name="TgxBottomNavigationHint">Choose two to six shortcuts. Tap one to replace, move or remove it. Turning off the bar restores the usual navigation.</string>
+  <string name="TgxBottomNavigationAdd">Add shortcut</string>
+  <string name="TgxBottomNavigationReplace">Replace shortcut</string>
+  <string name="TgxBottomNavigationEarlier">Move earlier</string>
+  <string name="TgxBottomNavigationLater">Move later</string>
+  <string name="TgxBottomNavigationRemove">Remove shortcut</string>
+  <string name="TgxBottomNavigationReset">Restore default shortcuts</string>
+  <string name="TgxBottomNavigationProfile">Profile</string>
+  <string name="TgxBottomNavigationAccounts">Switch account</string>
+  <string name="TgxBottomNavigationCustomize">Customize navigation</string>
+  <string name="TgxNews">News</string>
+  <string name="TgxNewsFollowing">Posts from your channels</string>
+  <string name="TgxNewsHint">Posts from your channels and personal RSS/Atom sources. Tap to open the original.</string>
+  <string name="TgxNewsEmpty">No posts yet. Add a channel or an RSS/Atom feed in News sources.</string>
+  <string name="TgxNewsRefresh">Refresh news</string>
+  <string name="TgxNewsMore">Load more posts</string>
+  <string name="TgxNewsSources">News sources</string>
+  <string name="TgxNewsSourcesHint">Choose your own Telegram channels and RSS/Atom URLs. You can also include all channels you follow. Sources are saved for this account. External feeds are fetched directly from their websites when refreshing News.</string>
+  <string name="TgxNewsAddChannel">Add Telegram channel</string>
+  <string name="TgxNewsAddRss">Add RSS / Atom feed</string>
+  <string name="TgxNewsSourceEnabled">Enabled</string>
+  <string name="TgxNewsSourceDisabled">Disabled</string>
+  <string name="TgxNewsEnableSource">Enable source</string>
+  <string name="TgxNewsDisableSource">Disable source</string>
+  <string name="TgxNewsEditSource">Change source</string>
+  <string name="TgxNewsRenameSource">Rename source</string>
+  <string name="TgxNewsInvalidSource">Enter an HTTP(S) feed URL or a public Telegram channel.</string>
+  <string name="TgxNewsDuplicateSource">This source is already added, or the limit of 20 sources has been reached.</string>
+  <string name="TgxNewsSourceErrors">Could not refresh: %1$s</string>
+</resources>

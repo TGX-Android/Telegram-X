@@ -87,6 +87,21 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
   private View fadeView;
   private FloatingButton floatingButton;
 
+  // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+  private HomeNavigationBar homeNavigationBar;
+
+  public void refreshHomeNavigation () {
+    if (homeNavigationBar != null && !isDestroyed) {
+      homeNavigationBar.refresh();
+      if (childWrappers != null) {
+        for (ViewController<?> controller : childWrappers) {
+          applyBottomInset(controller);
+        }
+      }
+    }
+  }
+  // endregion
+
   private boolean isAnimating;
 
   private ArrayList<ViewController<?>> childWrappers;
@@ -418,6 +433,16 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     });
     rootView.addView(floatingButton);
 
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    homeNavigationBar = new HomeNavigationBar(context, this, contentWrapper);
+    rootView.addView(homeNavigationBar, FrameLayoutFix.newParams(
+      ViewGroup.LayoutParams.MATCH_PARENT,
+      org.thunderdog.challegram.tool.Screen.dp(HomeNavigationBar.HEIGHT_DP),
+      Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+    ));
+    homeNavigationBar.setInsets(bottomInset, bottomInsetWithoutIme);
+    // endregion
+
     Lang.addLanguageListener(this);
 
     return rootView;
@@ -443,6 +468,11 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   @Override
   public void onThemeColorsChanged (boolean areTemp, ColorState state) {
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    if (homeNavigationBar != null) {
+      homeNavigationBar.refreshColors();
+    }
+    // endregion
     ViewController<?> c;
     if (isAnimating && ((translatingForward && translationFactor == 1f) || (!translatingForward && translationFactor == 0f))) {
       c = getPreviousStackItem();
@@ -470,6 +500,11 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   public void destroy () {
     isDestroyed = true;
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    if (homeNavigationBar != null) {
+      homeNavigationBar.destroy();
+    }
+    // endregion
     ThemeManager.instance().removeThemeListener(this);
     getStack().clear(this);
     clearChildWrappers();
@@ -1101,6 +1136,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
   void setIsAnimating (boolean animating) {
     if (isAnimating != animating) {
       isAnimating = animating;
+      // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+      refreshHomeNavigation();
+      // endregion
       ((BaseActivity) context).notifyBackPressAvailabilityChanged();
       ((BaseActivity) context).setIsKeyboardBlocked(animating);
       UI.getContext(context).setOrientationLockFlagEnabled(BaseActivity.ORIENTATION_FLAG_NAVIGATING, animating);
@@ -1677,6 +1715,11 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   @Override
   public void onLanguagePackEvent (int event, int arg1) {
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    if (homeNavigationBar != null) {
+      homeNavigationBar.rebuild();
+    }
+    // endregion
     boolean directionChanged = Lang.hasDirectionChanged(event, arg1);
 
     if (directionChanged) {
@@ -1694,18 +1737,27 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
   private int bottomInset, bottomInsetWithoutIme;
 
   public void applyBottomInset (ViewController<?> controller) {
+    // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+    int navigationInset = homeNavigationBar != null ? homeNavigationBar.contentInset(controller) : 0;
     if (controller.supportsBottomInset()) {
-      controller.setBottomInset(bottomInset, bottomInsetWithoutIme);
+      controller.setBottomInset(bottomInset + navigationInset, bottomInsetWithoutIme + navigationInset);
     } else {
       View view = controller.getValue();
-      Views.setPaddingBottom(view, bottomInset);
+      Views.setPaddingBottom(view, bottomInset + navigationInset);
     }
+    // endregion
   }
 
   private void setBottomInset (int bottomInset, int bottomInsetWithoutIme) {
     if (this.bottomInset != bottomInset || this.bottomInsetWithoutIme != bottomInsetWithoutIme) {
       this.bottomInset = bottomInset;
       this.bottomInsetWithoutIme = bottomInsetWithoutIme;
+      // region @MadeByLLM("gpt-6", id = "configurable-home-navigation")
+      if (homeNavigationBar != null) {
+        homeNavigationBar.setInsets(bottomInset, bottomInsetWithoutIme);
+        homeNavigationBar.refresh();
+      }
+      // endregion
       if (childWrappers != null) {
         for (ViewController<?> controller : childWrappers) {
           applyBottomInset(controller);
