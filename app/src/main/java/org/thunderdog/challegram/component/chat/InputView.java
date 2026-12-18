@@ -17,6 +17,7 @@ package org.thunderdog.challegram.component.chat;
 import android.content.ClipDescription;
 import android.content.Context;
 import android.content.res.TypedArray;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -1753,7 +1754,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
           if (mediaType == MediaType.GIF && isAnimatedGif) {
             TdApi.InputFileGenerated generated = TD.newGeneratedFile(null, path, 0, timestamp);
             content = tdlib.filegen().createThumbnail(new TdApi.InputMessageAnimation(new TdApi.InputAnimation(generated, null, null, 0, imageWidth, imageHeight), null, false, false), isSecretChat);
-          } else if ((mediaType != MediaType.JPEG && (mediaType == MediaType.WEBP || path.contains("sticker") || Math.max(imageWidth, imageHeight) <= 512))) {
+          } else if (mediaType != MediaType.JPEG && (mediaType == MediaType.WEBP ||
+            path.contains("sticker") || Math.max(imageWidth, imageHeight) <= 512 ||
+            isTransparentImage(uri, imageWidth, imageHeight))) {
             TdApi.InputFileGenerated generated = PhotoGenerationInfo.newFile(path, 0, timestamp, true, 512);
             content = tdlib.filegen().createThumbnail(new TdApi.InputMessageSticker(new TdApi.InputSticker(generated, null, imageWidth, imageHeight), null), isSecretChat);
           } else {
@@ -1795,6 +1798,22 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         return true;  // return true if succeeded
       };
     return wrapCodeBlocks(InputWrapperWrapper.createWrapper(ic, editorInfo, callback));
+  }
+
+  private static boolean isTransparentImage (Uri uri, int width, int height) {
+    // Stickers of keyboards have transparency, photos don't
+    BitmapFactory.Options options = new BitmapFactory.Options();
+    options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(width, height) / 256));
+    Bitmap bitmap = null;
+    try (InputStream is = UI.getContext().getContentResolver().openInputStream(uri)) {
+      bitmap = BitmapFactory.decodeStream(is, null, options);
+      return bitmap != null && U.hasTransparentPixels(bitmap);
+    } catch (Throwable t) {
+      Log.e("Unable to read image", t);
+      return false;
+    } finally {
+      U.recycle(bitmap);
+    }
   }
 
   // Send by enter

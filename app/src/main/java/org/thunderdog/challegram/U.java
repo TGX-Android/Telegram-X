@@ -3078,6 +3078,23 @@ public class U {
     return bitmap != null && !bitmap.isRecycled();
   }
 
+  public static boolean hasTransparentPixels (Bitmap bitmap) {
+    if (!bitmap.hasAlpha()) {
+      return false;
+    }
+    int width = bitmap.getWidth();
+    int[] row = new int[width];
+    for (int y = 0; y < bitmap.getHeight(); y++) {
+      bitmap.getPixels(row, 0, width, 0, y, width, 1);
+      for (int pixel : row) {
+        if ((pixel >>> 24) != 0xff) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   public static int calculateRemainingSeconds (long millis) {
     return (int) (Math.round((double) millis / 1000d));
   }
