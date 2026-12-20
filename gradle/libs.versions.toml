@@ -15,7 +15,7 @@ androidx-annotation = "1.11.0"
 androidx-collection = "1.7.0"
 androidx-interpolator = "1.0.0"
 
-google-zxing = "3.5.4"
+google-zxing = "3.6.0"
 google-play-app-update = "2.1.0"
 
 google-services-plugin = "4.6.0"
