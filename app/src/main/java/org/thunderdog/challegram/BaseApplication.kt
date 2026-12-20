@@ -37,6 +37,12 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
 
   override fun onCreate() {
     super.onCreate()
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    storageProcess = isStorageProcess()
+    if (storageProcess) {
+      return
+    }
+    // endregion
     scope = MainScope()
 
     PushManagerBridge.initialize(
@@ -71,8 +77,27 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
     }
   }
 
+  // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+  private var storageProcess = false
+
+  private fun isStorageProcess(): Boolean {
+    val processName = if (android.os.Build.VERSION.SDK_INT >= 28) {
+      android.app.Application.getProcessName()
+    } else {
+      val manager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+      manager.runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName
+    }
+    return processName == "$packageName:storage"
+  }
+  // endregion
+
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (storageProcess) {
+      return
+    }
+    // endregion
     TdlibManager.trimMemory(level)
     CodeHighlighter.trimMemory(level)
   }
