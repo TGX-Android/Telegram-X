@@ -534,3 +534,26 @@ index f97b571..319bcdc 100644
    <string name="SendOriginal">Send original</string>
    <string name="SendXOriginals_one">Send %1$s original</string>
    <string name="SendXOriginals_other">Send %1$s originals</string>
+diff --git a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+--- a/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
++++ b/app/src/main/java/org/thunderdog/challegram/ui/ProfileController.java
+@@ -661,5 +661,8 @@
+       strings.append(R.string.OpenCloudChat);
+     }
++
++    ids.append(R.id.btn_peer_id_copy);
++    strings.append("ID: " + user.id);
+
+     showMore(ids.get(), strings.get(), 0);
+   }
+@@ -726,6 +729,10 @@
+       }
+       case Mode.USER:
+       case Mode.SECRET: {
++        if (id == R.id.btn_peer_id_copy) {
++          UI.copyText(Long.toString(user.id), R.string.CopiedPeerId);
++          return;
++        }
+         if (userFull != null && !tdlib.ui().handleProfileMore(this, id, user, userFull)) {
+           if (id == R.id.more_btn_cloudChat) {
+             tdlib.ui().openPrivateChat(this, user.id, null);
