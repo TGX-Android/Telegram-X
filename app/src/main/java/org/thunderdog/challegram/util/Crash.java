@@ -108,6 +108,7 @@ public class Crash {
       UNCAUGHT_EXCEPTION = 6;
   }
 
+  public static final long DISK_FULL_MARKER_ID = -1; // @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
   public final long id;
   public final String message;
   public final long date;
@@ -175,6 +176,11 @@ public class Crash {
   }
 
   public @Type int getType () {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (id == DISK_FULL_MARKER_ID) {
+      return Type.DISK_FULL;
+    }
+    // endregion
     if (BitwiseUtils.hasFlag(flags, Flags.SOURCE_TDLIB)) {
       if (Td.isDiskFullError(message)) {
         return Type.DISK_FULL;
