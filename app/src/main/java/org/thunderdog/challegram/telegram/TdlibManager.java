@@ -343,9 +343,13 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     @Override
     public void onProxyConfigurationChanged (int proxyId, @Nullable TdApi.Proxy proxy, String description, boolean isCurrent, boolean isNewAdd) {
       if (isCurrent) {
-        for (TdlibAccount account : TdlibManager.this) {
-          if (account.tdlib != null) {
-            account.tdlib.setProxy(proxyId, proxy);
+        // The public iterator excludes accounts still signing in. @MadeByLLM("gpt-6")
+        for (TdlibAccount account : new ArrayList<>(accounts)) {
+          if (!account.isService()) {
+            Tdlib client = account.activeTdlib();
+            if (client != null) {
+              client.setProxy(proxyId, proxy);
+            }
           }
         }
       }
