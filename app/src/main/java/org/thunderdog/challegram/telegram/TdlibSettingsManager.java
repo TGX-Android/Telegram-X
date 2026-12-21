@@ -450,7 +450,10 @@ public class TdlibSettingsManager implements CleanupStartupDelegate {
     if (_globalTheme == null) {
       int globalTheme = ThemeManager.restoreThemeId(readDefault(Settings.instance(), THEME_GLOBAL_THEME_KEY, 0, tdlib.id()), true);
       if (Settings.instance().getNightMode() == Settings.NIGHT_MODE_SCHEDULED) {
-        int desiredGlobalTheme = Settings.instance().inNightSchedule() ? globalDaylightTheme() : globalNightTheme();
+        // region @MadeByLLM("gpt-6.3-astra", id = "restore-scheduled-theme")
+        int desiredGlobalTheme = Settings.instance().inNightSchedule() ?
+          globalNightTheme() : globalDaylightTheme();
+        // endregion
         if (globalTheme != desiredGlobalTheme) {
           globalTheme = desiredGlobalTheme;
           Settings.instance().putInt(key(THEME_GLOBAL_THEME_KEY, tdlib.id()), globalTheme);
