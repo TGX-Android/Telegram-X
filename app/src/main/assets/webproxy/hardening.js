@@ -17,6 +17,8 @@
   var getPrototypeOf = Object.getPrototypeOf;
   var getOwnPropertyNames = Object.getOwnPropertyNames;
   var freeze = Object.freeze;
+  var create = Object.create;
+  var TypeErrorType = w.TypeError;
   var injected = w[injectedName];
   // The bridge exists only in the top document; the object of addJavascriptInterface stays
   try {
@@ -63,7 +65,7 @@
     }
   }
 
-  // Taken before the page runs, so that it can't change what the sweep below calls
+  // Taken before any script of the page, like everything that the script calls later
   var uncurry = Function.prototype.bind.bind(Function.prototype.call);
   var applyOf = uncurry(Function.prototype.apply);
   var textIndex = uncurry(String.prototype.indexOf);
@@ -71,9 +73,32 @@
     var descriptor = owner && getOwnPropertyDescriptor(owner, property);
     return descriptor && descriptor.get ? uncurry(descriptor.get) : null;
   }
+  var iteratorKey = w.Symbol && w.Symbol.iterator;
+  function freezeIntrinsics(realm) {
+    // What the script's own objects, lists and functions inherit, and the iterator by which Web IDL
+    // takes a list as a sequence, so that the page can't put a getter, an index or a method there
+    var lists = realm.Array.prototype;
+    var intrinsics = [realm.Object.prototype, lists, realm.Function.prototype];
+    var values = iteratorKey && lists[iteratorKey];
+    if (values) {
+      var iterator = getPrototypeOf(applyOf(values, [], []));
+      intrinsics[3] = iterator;
+      intrinsics[4] = getPrototypeOf(iterator);
+    }
+    for (var i = 0; i < intrinsics.length; i++) {
+      freeze(intrinsics[i]);
+    }
+  }
+  function table(names) {
+    var result = create(null);
+    for (var i = 0; i < names.length; i++) {
+      result[names[i]] = true;
+    }
+    return result;
+  }
 
   function unavailable() {
-    throw new w.TypeError('Unavailable in a carrier of a web proxy');
+    throw new TypeErrorType('Unavailable in a carrier of a web proxy');
   }
   function remove(target, property, value) {
     for (var owner = target; owner; owner = getPrototypeOf(owner)) {
@@ -125,7 +150,8 @@
   }
   function noRects() {
     var list = [];
-    list.item = returnNull;
+    defineProperty(list, 'item',
+      {value: returnNull, writable: true, enumerable: true, configurable: true});
     return list;
   }
   function noMatch(query) {
@@ -294,11 +320,14 @@
       mobile: mobile,
       platform: 'Android',
       getHighEntropyValues: function (hints) {
-        var values = low();
+        var names = [];
         for (var i = 0; hints && i < hints.length; i++) {
-          var hint = '' + hints[i];
-          if (getOwnPropertyDescriptor(high, hint)) {
-            values[hint] = high[hint];
+          names[i] = '' + hints[i];
+        }
+        var values = low();
+        for (var j = 0; j < names.length; j++) {
+          if (getOwnPropertyDescriptor(high, names[j])) {
+            values[names[j]] = high[names[j]];
           }
         }
         return resolve(values);
@@ -307,8 +336,11 @@
     })];
   }
   function harden(realm) {
-    // No methods of arrays, which the page may have replaced by the time of a sweep
     var i;
+    try {
+      freezeIntrinsics(realm);
+    } catch (e) {
+    }
     try {
       delete realm[injectedName];
     } catch (e) {
@@ -390,11 +422,19 @@
     var frames = 'iframe,frame,object,embed,fencedframe,portal';
     var nodePrototype = w.Node.prototype;
     var removeChild = uncurry(nodePrototype.removeChild);
+    var compareNodes = uncurry(nodePrototype.compareDocumentPosition);
+    var createRange = uncurry(w.Document.prototype.createRange);
+    var selectNode = uncurry(w.Range.prototype.selectNode);
+    var startOf = getterOf(w.Range.prototype, 'startContainer');
     var parentNodeOf = getterOf(nodePrototype, 'parentNode') || function (node) {
-      return node.parentNode;
-    };
-    var nodeTypeOf = getterOf(nodePrototype, 'nodeType') || function (node) {
-      return node.nodeType;
+      // Before Chrome 43 a property of each node, which the page may redefine: by a range instead
+      var range = createRange(document);
+      try {
+        selectNode(range, node);
+      } catch (e) {
+        return null;
+      }
+      return startOf ? startOf(range) : range.startContainer;
     };
     var lengthOf = getterOf(w, 'length');
     var countOf = getterOf(w.NodeList.prototype, 'length') || function (list) {
@@ -404,21 +444,13 @@
       return event.target;
     };
     var contentOf = w.HTMLTemplateElement &&
-      (getterOf(w.HTMLTemplateElement.prototype, 'content') || function (node) {
-        // Before Chrome 43, a property of each template, which the page may replace
-        try {
-          return node.content;
-        } catch (e) {
-          return null;
-        }
-      });
+      getterOf(w.HTMLTemplateElement.prototype, 'content');
     var elementPrototype = w.Element.prototype;
     var shadowOf = getterOf(elementPrototype, 'shadowRoot');
-    var queries = {
-      1: uncurry(elementPrototype.querySelectorAll),
-      9: uncurry(w.Document.prototype.querySelectorAll),
-      11: w.DocumentFragment && uncurry(w.DocumentFragment.prototype.querySelectorAll)
-    };
+    var queries = create(null);
+    queries[1] = uncurry(elementPrototype.querySelectorAll);
+    queries[9] = uncurry(w.Document.prototype.querySelectorAll);
+    queries[11] = w.DocumentFragment && uncurry(w.DocumentFragment.prototype.querySelectorAll);
     var matchesSelector = elementPrototype.matches || elementPrototype.webkitMatchesSelector;
     var isFrame = matchesSelector ? uncurry(matchesSelector) : function () {
       return true;
@@ -430,7 +462,12 @@
     var add = function (list, value) {
       defineProperty(list, list.length, {value: value});
     };
+    var removeElement = elementPrototype.remove && uncurry(elementPrototype.remove);
     var removeFrame = function (element) {
+      if (removeElement) {
+        removeElement(element);
+        return;
+      }
       var parent = parentNodeOf(element);
       if (parent) {
         removeChild(parent, element);
@@ -443,9 +480,9 @@
         }
       } catch (e) {
       }
-      // Before Chrome 43 the page can replace window.length
+      // Before Chrome 43 the page can replace window.length; the frames are its own indices
       var count = 0;
-      while (realm[count] !== undefined) {
+      while (getOwnPropertyDescriptor(realm, count)) {
         count++;
       }
       return count;
@@ -484,44 +521,72 @@
       }
       return elements;
     };
-    var sweepIn = function (container) {
+    var addContent = function (pending, types, template) {
+      try {
+        if (contentOf) {
+          add(pending, contentOf(template));
+          add(types, 11);
+        } else if (w.HTMLTemplateElement) {
+          // Before Chrome 43 the content is a property of each template, which the page may replace
+          removeFrame(template);
+        }
+      } catch (e) {
+        // A template of SVG has no content
+      }
+    };
+    var nodeKinds = [1, 11, 9];
+    var sweepNode = function (pending, types, next) {
+      var node = pending[next];
+      var type = types[next];
+      var found = null;
+      if (type) {
+        found = queries[type](node, frames);
+      }
+      // Else by the queries, which check their receivers, not by a type the page could redefine
+      for (var t = 0; !found && t < nodeKinds.length; t++) {
+        try {
+          found = queries[nodeKinds[t]](node, frames);
+          type = nodeKinds[t];
+        } catch (e) {
+        }
+      }
+      if (!found) {
+        return;
+      }
+      var query = queries[type];
+      for (var i = countOf(found) - 1; i >= 0; i--) {
+        try {
+          removeFrame(found[i]);
+        } catch (e) {
+        }
+      }
+      if (shadowOf) {
+        var hosts = query(node, '*');
+        for (var k = 0; k < countOf(hosts); k++) {
+          var root = shadowOf(hosts[k]);
+          if (root) {
+            add(pending, root);
+            add(types, 11);
+          }
+        }
+      }
+      var templates = query(node, 'template');
+      for (var j = 0; j < countOf(templates); j++) {
+        addContent(pending, types, templates[j]);
+      }
+      if (type === 1 && isFrame(node, 'template')) {
+        addContent(pending, types, node);
+      }
+    };
+    var sweepIn = function (container, type) {
       // Every tree whose nodes the page can reach, e.g. by the indexed setter of a select: open
       // shadow roots and contents of templates too, each once
       var pending = [container];
+      var types = [type];
       for (var next = 0; next < pending.length; next++) {
-        var node = pending[next];
-        var type;
         try {
-          type = nodeTypeOf(node);
+          sweepNode(pending, types, next);
         } catch (e) {
-          continue;
-        }
-        var query = queries[type];
-        if (!query) {
-          continue;
-        }
-        var found = query(node, frames);
-        for (var i = countOf(found) - 1; i >= 0; i--) {
-          removeFrame(found[i]);
-        }
-        if (shadowOf) {
-          var hosts = query(node, '*');
-          for (var k = 0; k < countOf(hosts); k++) {
-            var root = shadowOf(hosts[k]);
-            if (root) {
-              add(pending, root);
-            }
-          }
-        }
-        if (!contentOf) {
-          continue;
-        }
-        var templates = query(node, 'template');
-        for (var j = 0; j < countOf(templates); j++) {
-          add(pending, contentOf(templates[j]));
-        }
-        if (type === 1 && isFrame(node, 'template')) {
-          add(pending, contentOf(node));
         }
       }
     };
@@ -536,12 +601,9 @@
         hardenRealms(w, 0);
       } catch (e) {
       }
-      try {
-        sweepIn(document);
-        for (var i = 0; i < roots.length; i++) {
-          sweepIn(roots[i]);
-        }
-      } catch (e) {
+      sweepIn(document, 9);
+      for (var i = 0; i < roots.length; i++) {
+        sweepIn(roots[i], 11);
       }
       for (var j = 0; j < elements.length; j++) {
         try {
@@ -567,20 +629,23 @@
       // Mutation events, which WebView fires until 127: only for frames, as one comes per node
       try {
         var node = targetOf(event);
-        var hasFrames = nodeTypeOf(node) === 1 &&
-          (isFrame(node, frames) || countOf(queries[1](node, frames)) > 0);
+        var hasFrames = isFrameNode(node) || countOf(queries[1](node, frames)) > 0;
         if (hasFrames) {
           sweep();
         }
       } catch (e) {
       }
     };
+    var observed = create(null);
+    observed.childList = true;
+    observed.subtree = true;
+    freeze(observed);
     var watch = function (target) {
       // A frame of about:blank loads inside its insertion, and its load doesn't reach the window
       listen(target, 'load', sweep, true);
       listen(target, 'DOMNodeInserted', sweepInserted, true);
       if (Observer) {
-        observeWith(new Observer(sweep), target, {childList: true, subtree: true});
+        observeWith(new Observer(sweep), target, observed);
       }
     };
     var lowerCase = uncurry(String.prototype.toLowerCase);
@@ -589,14 +654,14 @@
     var frameTags = ['<iframe', '<frame', '<object', '<embed', '<fencedframe', '<portal'];
     var isNode = function (value) {
       try {
-        return nodeTypeOf(value) > 0;
+        return compareNodes(value, value) === 0;
       } catch (e) {
         return false;
       }
     };
     var isFrameNode = function (node) {
       try {
-        return nodeTypeOf(node) === 1 && isFrame(node, frames);
+        return isNode(node) && isFrame(node, frames);
       } catch (e) {
         return false;
       }
@@ -653,7 +718,6 @@
       }
       return lowerCase(texts[0] || '') === 'inserthtml' ? checkText(2)(texts) : texts;
     };
-    var startOf = w.Range && getterOf(w.Range.prototype, 'startContainer');
     var placeOf = function (target) {
       // Where a call puts nodes: also the parent of a node that replaces itself, or a range's tree
       try {
@@ -675,8 +739,9 @@
       defineProperty(owner, method, {
         value: function () {
           var result;
+          var checked = check ? check(arguments) : arguments;
           var place = placeOf(this);
-          var args = withoutFrames(check ? check(arguments) : arguments);
+          var args = withoutFrames(checked);
           try {
             result = applyOf(call, this, args);
           } finally {
@@ -702,8 +767,8 @@
       defineProperty(prototype, property, {
         get: original.get,
         set: function (value) {
-          var place = placeOf(this);
           var safe = check(value);
+          var place = placeOf(this);
           try {
             set(this, safe);
           } finally {
@@ -802,11 +867,9 @@
     // Events that the page doesn't get, as where they're gone: mutation events, which WebView
     // fires until 127 and which run page code inside an insertion or a removal, also ours of a
     // frame, and a full buffer of timing, whose count of loads would tell what media chose
-    var droppedEvents = {
-      DOMNodeInserted: 1, DOMNodeRemoved: 1, DOMSubtreeModified: 1, DOMNodeInsertedIntoDocument: 1,
-      DOMNodeRemovedFromDocument: 1, DOMCharacterDataModified: 1, DOMAttrModified: 1,
-      resourcetimingbufferfull: 1
-    };
+    var droppedEvents = table(['DOMNodeInserted', 'DOMNodeRemoved', 'DOMSubtreeModified',
+      'DOMNodeInsertedIntoDocument', 'DOMNodeRemovedFromDocument', 'DOMCharacterDataModified',
+      'DOMAttrModified', 'resourcetimingbufferfull']);
     // Every listener and handler of the page on a node, a document or the window sweeps before it
     // runs, whatever fires its event synchronously: the parser, a call or a removal
     var originals = [];
@@ -861,7 +924,7 @@
       defineProperty(owner, method, {
         value: function (type) {
           var args = ['' + type];
-          if (adds && droppedEvents[args[0]] === 1) {
+          if (adds && droppedEvents[args[0]] === true) {
             return;
           }
           var isPage = isPageTarget(this);
@@ -979,51 +1042,100 @@
     postRaw(token + value);
   } : postRaw;
   var handler = null;
-  var ArrayBuffer = w.ArrayBuffer;
-  var isView = ArrayBuffer.isView;
-  var Uint8Array = w.Uint8Array;
+  var Buffer = w.ArrayBuffer;
+  var Bytes = w.Uint8Array;
+  var isView = Buffer.isView;
+  var views = getPrototypeOf(Bytes.prototype);
+  var bufferLengthOf = getterOf(Buffer.prototype, 'byteLength');
+  // Before %TypedArray% each type has getters of its own, which check their receivers
+  var viewOwners = [views, w.DataView && w.DataView.prototype];
+  var viewTypes = ['Uint8Array', 'Int8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array',
+    'Int32Array', 'Uint32Array', 'Float32Array', 'Float64Array'];
+  for (var v = 0; v < viewTypes.length; v++) {
+    viewOwners[viewOwners.length] = w[viewTypes[v]] && w[viewTypes[v]].prototype;
+  }
+  var viewSlots = [];
+  for (var u = 0; u < viewOwners.length; u++) {
+    var slotsOfView = [getterOf(viewOwners[u], 'buffer'), getterOf(viewOwners[u], 'byteOffset'),
+      getterOf(viewOwners[u], 'byteLength')];
+    if (slotsOfView[0] && slotsOfView[1] && slotsOfView[2]) {
+      viewSlots[viewSlots.length] = slotsOfView;
+    }
+  }
+  var bufferOf = getterOf(views, 'buffer') || getterOf(Bytes.prototype, 'buffer');
+  var lengthOfView = getterOf(views, 'byteLength') || getterOf(Bytes.prototype, 'byteLength');
+  var setBytes = uncurry(Bytes.prototype.set);
   var fromCharCode = w.String.fromCharCode;
+  var charAt = uncurry(w.String.prototype.charAt);
+  var substringOf = uncurry(w.String.prototype.substring);
+  var charCodeAt = uncurry(w.String.prototype.charCodeAt);
+  var join = uncurry(w.Array.prototype.join);
+  var dataOf = w.MessageEvent && getterOf(w.MessageEvent.prototype, 'data');
   var btoa = w.btoa;
   var atob = w.atob;
-  function toBase64(bytes) {
-    var chunks = [];
-    for (var i = 0; i < bytes.length; i += 0x8000) {
-      chunks.push(fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
+  function slot(getter, value, property) {
+    return getter ? getter(value) : value[property];
+  }
+  function bytesOf(value) {
+    if (bufferLengthOf) {
+      try {
+        return new Bytes(value, 0, bufferLengthOf(value));
+      } catch (e) {
+      }
+    } else if (value instanceof Buffer) {
+      return new Bytes(value);
     }
-    return btoa(chunks.join(''));
+    // WebView before Chrome 32 has no ArrayBuffer.isView
+    if (!(isView ? isView(value) : value instanceof Bytes)) {
+      throw new TypeErrorType('Only strings, ArrayBuffers and typed arrays');
+    }
+    for (var i = 0; i < viewSlots.length; i++) {
+      try {
+        return new Bytes(viewSlots[i][0](value), viewSlots[i][1](value), viewSlots[i][2](value));
+      } catch (e) {
+      }
+    }
+    return new Bytes(value.buffer, value.byteOffset, value.byteLength);
+  }
+  function toBase64(bytes) {
+    var length = slot(lengthOfView, bytes, 'byteLength');
+    var chunks = [];
+    for (var i = 0; i < length; i += 0x8000) {
+      var codes = [];
+      for (var j = i; j < length && j < i + 0x8000; j++) {
+        codes[j - i] = bytes[j];
+      }
+      chunks[chunks.length] = applyOf(fromCharCode, null, codes);
+    }
+    return btoa(join(chunks, ''));
   }
   function fromBase64(text) {
     var binary = atob(text);
-    var bytes = new Uint8Array(binary.length);
+    var buffer = new Buffer(binary.length);
+    var bytes = new Bytes(buffer);
     for (var i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+      bytes[i] = charCodeAt(binary, i);
     }
-    return bytes.buffer;
+    return buffer;
   }
   function postMessage(value) {
-    // WebView before Chrome 32 has neither ArrayBuffer.isView nor ArrayBuffer.prototype.slice
-    var bytes = null;
-    if (typeof value !== 'string') {
-      if (value instanceof ArrayBuffer) {
-        bytes = new Uint8Array(value);
-      } else if (isView ? isView(value) : value instanceof Uint8Array) {
-        bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-      } else {
-        throw new w.TypeError('Only strings, ArrayBuffers and typed arrays');
-      }
+    if (typeof value === 'string') {
+      post(encoding === 'binary' ? value : 't' + value);
+      return;
     }
-    if (encoding === 'binary') {
-      var end = bytes ? bytes.byteOffset + bytes.byteLength : 0;
-      post(bytes && !(value instanceof ArrayBuffer) ? value.buffer.slice(bytes.byteOffset, end) : value);
-    } else if (bytes) {
+    var bytes = bytesOf(value);
+    if (encoding !== 'binary') {
       post('b' + toBase64(bytes));
-    } else {
-      post('t' + value);
+      return;
     }
+    // A copy of what the view shows, as the bytes around it stay the page's
+    var copy = new Bytes(slot(lengthOfView, bytes, 'byteLength'));
+    setBytes(copy, bytes);
+    post(slot(bufferOf, copy, 'buffer'));
   }
   function receive(data) {
     if (encoding === 'base64' && typeof data === 'string') {
-      data = data.charAt(0) === 'b' ? fromBase64(data.substring(1)) : data.substring(1);
+      data = charAt(data, 0) === 'b' ? fromBase64(substringOf(data, 1)) : substringOf(data, 1);
     }
     if (typeof handler === 'function') {
       handler({data: data});
@@ -1034,7 +1146,9 @@
     defineProperty(w, receiver, {value: receive, writable: false, configurable: false});
   } else {
     injected.onmessage = function (event) {
-      receive(event.data);
+      // WebView gives a plain object with its own data, or a MessageEvent
+      var own = getOwnPropertyDescriptor(event, 'data');
+      receive(own ? own.value : dataOf && dataOf(event));
     };
   }
   var bridge = {};
