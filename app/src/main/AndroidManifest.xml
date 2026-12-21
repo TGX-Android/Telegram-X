@@ -366,16 +366,28 @@
       android:windowSoftInputMode="adjustPan"
       android:exported="false" />
 
+    <!-- region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery") -->
+    <activity
+      android:name=".StorageRecoveryActivity"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:process=":storage"
+      android:taskAffinity="${applicationId}.storage"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+      <intent-filter android:label="@string/AppName">
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <!-- endregion -->
+
     <activity
       android:name=".MainActivity"
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|locale|layoutDirection|uiMode"
       android:launchMode="singleTask"
       android:windowSoftInputMode="stateHidden|adjustPan"
       android:exported="true">
-      <intent-filter android:label="@string/AppName">
-        <action android:name="android.intent.action.MAIN" />
-        <category android:name="android.intent.category.LAUNCHER" />
-      </intent-filter>
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.DEFAULT" />

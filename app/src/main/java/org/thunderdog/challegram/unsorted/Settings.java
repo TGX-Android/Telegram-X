@@ -867,6 +867,12 @@ public class Settings {
     pmc = new LevelDB(new File(pmcDir, "db").getPath(), true, new LevelDB.ErrorHandler() {
       @Override
       public boolean onFatalError (LevelDB levelDB, Throwable error) {
+        // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+        String message = error.getMessage();
+        if (message != null && message.contains("IO error: ") && message.contains(": No space left on device")) {
+          setDiskFullMarker(true);
+        }
+        // endregion
         Tracer.onDatabaseError(error);
         return true;
       }
@@ -4026,12 +4032,39 @@ public class Settings {
 
   // Keyboard
 
+  // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+  private static volatile long nextStorageCheck;
+  private static volatile boolean storageFull;
+
+  public static boolean isStorageFull () {
+    long now = SystemClock.elapsedRealtime();
+    if (now >= nextStorageCheck) {
+      File data = new File(AppContext.get().getApplicationInfo().dataDir);
+      storageFull = data.getUsableSpace() <= org.thunderdog.challegram.StorageRecoveryActivity.FULL_BYTES;
+      nextStorageCheck = now + 250;
+    }
+    return storageFull;
+  }
+
+  private final SparseArrayCompat<Integer> unsavedKeyboardSizes = new SparseArrayCompat<>(2);
+  // endregion
+
   public void setKeyboardSize (int orientation, int size) {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (isStorageFull()) {
+      unsavedKeyboardSizes.put(orientation, size);
+      return;
+    }
+    unsavedKeyboardSizes.remove(orientation);
+    // endregion
     putInt("keyboard_size" + orientation, size);
   }
 
   public int getKeyboardSize (int orientation, int defSize) {
-    int size = getInt("keyboard_size" + orientation, 0);
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    Integer unsavedSize = unsavedKeyboardSizes.get(orientation);
+    int size = unsavedSize != null ? unsavedSize : getInt("keyboard_size" + orientation, 0);
+    // endregion
     if (size <= 0) {
       size = defSize;
     }
@@ -4492,12 +4525,35 @@ public class Settings {
     }
   }
 
+  // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+  private final android.util.LruCache<String, SavedMessageId> unsavedScrollPositions = new android.util.LruCache<>(8);
+  private static final SavedMessageId CLEARED_POSITION = new SavedMessageId.Builder(0).build();
+
+  private void forgetUnsavedScrollPositions (String prefix) {
+    if (unsavedScrollPositions.size() != 0) {
+      for (String key : unsavedScrollPositions.snapshot().keySet()) {
+        if (key.startsWith(prefix)) {
+          unsavedScrollPositions.remove(key);
+        }
+      }
+    }
+  }
+  // endregion
+
   public void removeScrollPositions (int accountId, @Nullable SharedPreferences.Editor editor) {
+    forgetUnsavedScrollPositions(key(KEY_SCROLL_CHAT_PREFIX, accountId)); // @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
     removeByPrefix(key(KEY_SCROLL_CHAT_PREFIX, accountId), editor);
   }
 
   public void setScrollMessageId (int accountId, long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable SavedMessageId savedMessageId) {
     String keyId = makeScrollChatKey(KEY_SCROLL_CHAT_MESSAGE_ID, accountId, chatId, topicId);
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (isStorageFull()) {
+      unsavedScrollPositions.put(keyId, savedMessageId != null ? savedMessageId : CLEARED_POSITION);
+      return;
+    }
+    unsavedScrollPositions.remove(keyId);
+    // endregion
     String keyChatId = makeScrollChatKey(KEY_SCROLL_CHAT_MESSAGE_CHAT_ID, accountId, chatId, topicId);
     String keyReturnToIds = makeScrollChatKey(KEY_SCROLL_CHAT_RETURN_TO_MESSAGE_IDS_STACK, accountId, chatId, topicId);
     String keyAliases = makeScrollChatKey(KEY_SCROLL_CHAT_ALIASES, accountId, chatId, topicId);
@@ -4574,6 +4630,14 @@ public class Settings {
 
   @Nullable
   public SavedMessageId getScrollMessageId (int accountId, long chatId, @Nullable TdApi.MessageTopic topicId) {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (unsavedScrollPositions.size() != 0) {
+      SavedMessageId position = unsavedScrollPositions.get(makeScrollChatKey(KEY_SCROLL_CHAT_MESSAGE_ID, accountId, chatId, topicId));
+      if (position != null) {
+        return position == CLEARED_POSITION ? null : position;
+      }
+    }
+    // endregion
     String prefix = makeScrollChatKey(null, accountId, chatId, null);
     String topicSuffix = topicId != null ? "_" + Td.cacheKey(topicId) : null;
     SavedMessageId.Builder b = null;
@@ -4633,6 +4697,12 @@ public class Settings {
 
   public void updateScrollMessageId (int accountId, long chatId, long oldMessageId, long newMessageId) {
     String prefix = key(KEY_SCROLL_CHAT_PREFIX + chatId, accountId);
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    forgetUnsavedScrollPositions(prefix + KEY_SCROLL_CHAT_MESSAGE_ID);
+    if (isStorageFull()) {
+      return;
+    }
+    // endregion
     SharedPreferences.Editor editor = null;
     for (LevelDB.Entry entry : pmc.find(prefix)) {
       String suffix = entry.key().substring(prefix.length()).replaceAll("_thread[\\d]+$", "");
@@ -6830,7 +6900,37 @@ public class Settings {
     return pmc.getLong(KEY_TDLIB_CRASH_PREFIX, 0) - 1;
   }
 
+  // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+  // A fatal TDLib callback cannot rely on allocating a new LevelDB log on a full volume.
+  // Create the file while space is available. Truncating it records one bit, no crash data.
+  private final File crashMarker = new File(AppContext.get().getFilesDir(), "disk-full.marker");
+
+  private void setDiskFullMarker (boolean full) {
+    nextStorageCheck = 0;
+    try (RandomAccessFile file = new RandomAccessFile(crashMarker, "rw")) {
+      file.setLength(full ? 0 : 1);
+    } catch (IOException | SecurityException e) {
+      android.util.Log.w(Log.LOG_TAG, "Cannot update disk full marker", e);
+    }
+  }
+  // endregion
+
   public Crash findRecoveryCrash () {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (!crashMarker.exists()) {
+      setDiskFullMarker(false);
+    } else if (crashMarker.isFile() && crashMarker.length() == 0) {
+      Crash crash = new Crash.Builder("No space left on device")
+        .id(Crash.DISK_FULL_MARKER_ID)
+        .date(crashMarker.lastModified())
+        .uptime(0)
+        .build();
+      if (crash.shouldShowAtApplicationStart()) {
+        return crash;
+      }
+      setDiskFullMarker(false);
+    }
+    // endregion
     long lastCrashId = getLastCrashId();
     return getCrash(lastCrashId, true);
   }
@@ -6845,6 +6945,12 @@ public class Settings {
   }
 
   public void storeCrash (Crash.Builder crashBuilder) {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (AppContext.get().getFilesDir().getUsableSpace() == 0) {
+      setDiskFullMarker(true);
+      return;
+    }
+    // endregion
     final long crashId = pmc.getLong(KEY_TDLIB_CRASH_PREFIX, 0);
     final Crash crash = crashBuilder
       .id(crashId)
@@ -6864,6 +6970,14 @@ public class Settings {
 
   public boolean setCrashFlag (Crash info, int flag, boolean enabled) {
     if (info.setFlag(flag, enabled)) {
+      // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+      if (info.id == Crash.DISK_FULL_MARKER_ID) {
+        if (flag == Crash.Flags.RESOLVED && enabled) {
+          setDiskFullMarker(false);
+        }
+        return true;
+      }
+      // endregion
       info.saveFlags(pmc, makeCrashPrefix(info.id));
       return true;
     }

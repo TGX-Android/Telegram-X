@@ -194,26 +194,31 @@ public class DisplayInformation {
   }
 
   void storeEmojiStatusMetadata (long customEmojiId, @Nullable TdApi.Sticker sticker) {
-    // Called when metadata about emoji status was loaded
-    LevelDB pmc = Settings.instance().pmc();
-    if (sticker != null) {
-      this.emojiStatusCache = new EmojiStatusCache(customEmojiId, sticker, false);
-      this.emojiStatusCache.saveAll(pmc, prefix);
-    } else {
-      this.emojiStatusCache = null;
-      EmojiStatusCache.removeAll(pmc, prefix);
-    }
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    emojiStatusCache = sticker != null ? new EmojiStatusCache(customEmojiId, sticker, false) : null;
+    storeEmojiStatusMetadata(prefix, emojiStatusCache);
+    // endregion
   }
 
   static void storeEmojiStatusMetadata (String prefix, long customEmojiId, @Nullable TdApi.Sticker sticker) {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    storeEmojiStatusMetadata(prefix, sticker != null ? new EmojiStatusCache(customEmojiId, sticker, false) : null);
+    // endregion
+  }
+
+  // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+  private static void storeEmojiStatusMetadata (String prefix, @Nullable EmojiStatusCache cache) {
+    if (Settings.isStorageFull()) {
+      return;
+    }
     LevelDB pmc = Settings.instance().pmc();
-    if (sticker != null) {
-      EmojiStatusCache cache = new EmojiStatusCache(customEmojiId, sticker, false);
+    if (cache != null) {
       cache.saveAll(pmc, prefix);
     } else {
       EmojiStatusCache.removeAll(pmc, prefix);
     }
   }
+  // endregion
 
   void storeEmojiStatusPath (long customEmojiId, @NonNull TdApi.Sticker sticker, boolean isThumbnail, String filePath) {
     // Called when emoji status file was loaded, it means only downloaded file path must be refreshed
@@ -231,6 +236,11 @@ public class DisplayInformation {
   }
 
   static void storeEmojiStatusPath (String prefix, long customEmojiId, @NonNull TdApi.Sticker sticker, boolean isThumbnail, String filePath)  {
+    // region @MadeByLLM("gpt-6", id = "disk-full-crash-recovery")
+    if (Settings.isStorageFull()) {
+      return;
+    }
+    // endregion
     if (isThumbnail) {
       EmojiStatusCache.saveThumbnail(Settings.instance().pmc(), prefix, customEmojiId, sticker.thumbnail);
     } else {
