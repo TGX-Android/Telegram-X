@@ -30,6 +30,8 @@ import androidx.annotation.Nullable;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Layouts and views don't hear of moves of code block spans, each would redo the whole block */
 public final class CodeBlockEditable extends SpannableStringBuilder {
@@ -48,13 +50,20 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
     setSpan(new EditEnd(), 0, length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
   }
 
+  private static final Map<Class<?>, Boolean> wrappedClasses = new ConcurrentHashMap<>();
+
   private static boolean isWrappedClass (Class<?> kind) {
     // Runs for each span set or looked up: the cheap checks first
     if (kind.isInterface() || !SpanWatcher.class.isAssignableFrom(kind)) {
       return false;
     }
-    final Class<?> enclosingClass = kind.getEnclosingClass();
-    return enclosingClass == DynamicLayout.class || enclosingClass == TextView.class;
+    Boolean wrapped = wrappedClasses.get(kind);
+    if (wrapped == null) {
+      final Class<?> enclosingClass = kind.getEnclosingClass();
+      wrapped = enclosingClass == DynamicLayout.class || enclosingClass == TextView.class;
+      wrappedClasses.put(kind, wrapped);
+    }
+    return wrapped;
   }
 
   private static boolean isWrapped (@Nullable Object span) {
