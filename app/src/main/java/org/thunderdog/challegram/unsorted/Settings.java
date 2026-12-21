@@ -5587,8 +5587,7 @@ public class Settings {
           proxies.add(proxy);
           proxiesById.put(proxyId, proxy);
         } else {
-          Log.w("Removing proxy configuration, because it cannot be read, proxyId:%d", proxyId);
-          removeProxy(proxyId);
+          Log.w("Skipping unreadable proxy, id:%d", proxyId); // @MadeByLLM("gpt-6")
         }
       } else {
         Proxy proxy = proxiesById.get(proxyId);
@@ -5636,8 +5635,7 @@ public class Settings {
         proxy.order = order != null ? ArrayUtils.indexOf(order, proxyId) : Proxy.ORDER_UNSET;
         proxies.add(proxy);
       } else {
-        Log.w("Removing web proxy configuration, because it cannot be read, proxyId:%d", proxyId);
-        removeProxy(proxyId);
+        Log.w("Skipping unreadable web proxy, id:%d", proxyId); // @MadeByLLM("gpt-6")
       }
     }
     Collections.sort(proxies);
