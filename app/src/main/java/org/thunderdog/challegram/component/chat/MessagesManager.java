@@ -1757,7 +1757,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       List<TdApi.SponsoredMessage> sponsoredMessagesList = new ArrayList<>();
       for (TdApi.SponsoredMessage sponsoredMessage : sponsoredMessages.messages) {
         TdApi.InternalLinkType internalLinkType = internalLinkTypeMap.get(sponsoredMessage.sponsor.url);
-        if (internalLinkType == null || isSupported(internalLinkType)) {
+        boolean canShow = TGMessage.canShowSponsoredMessage(sponsoredMessage);
+        if (canShow && (internalLinkType == null || isSupported(internalLinkType))) {
           sponsoredMessagesList.add(sponsoredMessage);
         }
       }

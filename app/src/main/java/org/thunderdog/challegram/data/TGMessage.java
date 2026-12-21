@@ -8485,6 +8485,19 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return fakeMessage;
   }
 
+  public static boolean canShowSponsoredMessage (TdApi.SponsoredMessage sponsoredMessage) {
+    switch (sponsoredMessage.content.getConstructor()) {
+      case TdApi.MessageText.CONSTRUCTOR:
+      case TdApi.MessageAnimation.CONSTRUCTOR:
+      case TdApi.MessagePhoto.CONSTRUCTOR:
+      case TdApi.MessageVideo.CONSTRUCTOR:
+        return true;
+      default:
+        Td.assertMessageContent_e4738066();
+        return false;
+    }
+  }
+
   public static TGMessage valueOf (MessagesManager manager, long inChatId, TdApi.SponsoredMessage sponsoredMessage, boolean isBelowAllMessages) {
     switch (sponsoredMessage.content.getConstructor()) {
       case TdApi.MessageText.CONSTRUCTOR:
