@@ -18,6 +18,9 @@ import org.drinkless.tdlib.Client;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.BuildConfig;
 
+import java.util.Locale;
+
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.StringUtils;
 import tgx.td.TdConstants;
 
@@ -82,6 +85,17 @@ public class TGMimeType {
       return "tgs";
     }
     return null;
+  }
+
+  @MadeByLLM(value = "sonnet-5.5", id = "markdown-instant-view")
+  public static boolean isMarkdown (@Nullable String extension, @Nullable String mimeType) {
+    if (!StringUtils.isEmpty(extension)) {
+      switch (extension.toLowerCase(Locale.ROOT)) {
+        case "md": case "markdown": case "mdown": case "mkd":
+          return true;
+      }
+    }
+    return "text/markdown".equals(mimeType) || "text/x-markdown".equals(mimeType);
   }
 
   public static boolean isPlainTextExtension (@Nullable String extension) {

@@ -195,6 +195,7 @@ public class Config {
   public static final boolean CAMERA_X_AVAILABLE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP;
 
   public static final int MAX_COPY_TEXT_LINE_COUNT = 12;
+  public static final long MAX_MARKDOWN_FILE_SIZE = 512L * 1024;
 
   public static final boolean CROP_USE_REGION_READER = true;
   public static final boolean CROP_ENABLED = true;
