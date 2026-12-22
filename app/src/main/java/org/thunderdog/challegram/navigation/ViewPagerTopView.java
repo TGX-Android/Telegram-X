@@ -95,6 +95,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
     public final CharSequence string;
     public final boolean needFakeBold;
     public final @DrawableRes int iconRes;
+    private @ColorId int iconColorId = ColorId.NONE;
     public ImageReceiver imageReceiver;
     public int imageReceiverSize = 0;
     public float imageReceiverScale = 0f;
@@ -147,9 +148,17 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
       this.hidden = hidden;
     }
 
+    public void setIconColorId (@ColorId int colorId) {
+      this.iconColorId = colorId;
+    }
+
+    public @ColorId int getIconColorId () {
+      return iconColorId;
+    }
+
     @Override
     public boolean equals (Object obj) {
-      return obj instanceof Item && ((Item) obj).iconRes == iconRes && StringUtils.equalsOrBothEmpty(((Item) obj).string, string) && (((Item) obj).counter == counter);
+      return obj instanceof Item && ((Item) obj).iconRes == iconRes && ((Item) obj).iconColorId == iconColorId && StringUtils.equalsOrBothEmpty(((Item) obj).string, string) && (((Item) obj).counter == counter);
     }
 
     private int width, contentWidth;
@@ -1098,6 +1107,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
           int contentWidth = Math.min(item.getContentWidth(labelFactor), item.getWidth(labelFactor));
           int horizontalPadding = Math.max(itemWidth - contentWidth, 0) / 2;
           int color = ColorUtils.fromToArgb(textFromColor, textToColor, itemSelectionFactor * (1f - disabledFactor));
+          int iconColor = item.iconColorId != ColorId.NONE ? Theme.getColor(item.iconColorId) : color;
           if (item.counter != null) {
             float alphaFactor = itemSelectionFactor;
             float imageAlpha = counterAlphaProvider.getDrawableAlpha(item.counter, alphaFactor);
@@ -1112,7 +1122,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
             if (item.ellipsizedStringLayout != null) {
               int stringX;
               if (item.iconRes != 0) {
-                drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, color);
+                drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, iconColor); // @MadeByLLM("gpt-6", id = "folder-colors-bitmap-rebase")
                 stringX = cx + horizontalPadding + Screen.dp(ICON_SIZE) + itemSpacing;
               } else {
                 stringX = cx + horizontalPadding;
@@ -1128,7 +1138,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
               item.imageReceiver.drawScaled(c, item.imageReceiverScale);
               item.counter.draw(c, cx + size, viewHeight / 2f, Gravity.LEFT, textAlpha, backgroundAlpha, imageAlpha, item.provider, ColorId.NONE);
             } else if (item.iconRes != 0) {
-              drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, color);
+              drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, iconColor); // @MadeByLLM("gpt-6", id = "folder-colors-bitmap-rebase")
               item.counter.draw(c, cx + itemWidth - horizontalPadding - item.counter.getWidth() / 2f, viewHeight / 2f, Gravity.CENTER, textAlpha, backgroundAlpha, imageAlpha, item.provider, ColorId.NONE);
               if (item.isAnimating() && item.oldItem != null && item.oldItem.ellipsizedStringLayout != null) {
                 int stringX = cx + horizontalPadding + Screen.dp(ICON_SIZE) + itemSpacing;
@@ -1143,7 +1153,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
           } else if (item.ellipsizedStringLayout != null) {
             int stringX;
             if (item.iconRes != 0) {
-              drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, color);
+              drawIcon(c, item.iconRes, cx + horizontalPadding, viewHeight, iconColor); // @MadeByLLM("gpt-6", id = "folder-colors-bitmap-rebase")
               stringX = cx + horizontalPadding + Screen.dp(ICON_SIZE) + itemSpacing;
             } else {
               stringX = cx + itemWidth / 2 - contentWidth / 2;
@@ -1152,7 +1162,7 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
             drawLabel(c, item, stringX, stringY, color, itemSelectionFactor);
           } else if (item.iconRes != 0) {
             int iconWidth = Icons.getBitmap(item.iconRes).getWidth();
-            drawIcon(c, item.iconRes, cx + itemWidth / 2 - iconWidth / 2, viewHeight, color);
+            drawIcon(c, item.iconRes, cx + itemWidth / 2 - iconWidth / 2, viewHeight, iconColor); // @MadeByLLM("gpt-6", id = "folder-colors-bitmap-rebase")
             if (item.isAnimating() && item.oldItem != null && item.oldItem.ellipsizedStringLayout != null) {
               int stringX = cx + horizontalPadding + Screen.dp(ICON_SIZE) + itemSpacing;
               int stringY = viewHeight / 2 - item.oldItem.ellipsizedStringLayout.getHeight() / 2;
