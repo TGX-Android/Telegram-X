@@ -16,6 +16,7 @@ package org.thunderdog.challegram.mediaview;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -41,6 +42,8 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
+import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.Destroyable;
@@ -48,8 +51,16 @@ import me.vkryl.core.lambda.Destroyable;
 public class VideoControlView extends FrameLayoutFix implements FactorAnimator.Target, Destroyable {
   private final TextView nowView;
   private final TextView totalView;
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  private final TextView speedButton;
   private final SliderView sliderView;
   private final PlayPauseButton playPauseButton;
+  @MadeByLLM("gemini")
+  private final RectF speedPillRect = new RectF();
+  @MadeByLLM("gemini")
+  private boolean showSpeedButton;
+  @MadeByLLM("gemini")
+  private float playbackSpeed = 1f;
 
   public VideoControlView (Context context) {
     super(context);
@@ -64,6 +75,7 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
     sliderView.setForceBackgroundColorId(ColorId.videoSliderInactive);
     sliderView.setForceSecondaryColorId(ColorId.videoSliderInactive);
     sliderView.setSlideEnabled(true, false);
+    sliderView.setAllowTapAnywhere(true); // @MadeByLLM("gemini")
     sliderView.setColorId(ColorId.videoSliderActive, false);
     sliderView.setPadding(Screen.dp(56f), 0, Screen.dp(56f), 0);
     sliderView.setLayoutParams(params);
@@ -85,6 +97,18 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
     this.totalView.setLayoutParams(params);
     addView(totalView);
 
+    // region @MadeByLLM("gemini", id = "video-player-controls")
+    params = FrameLayoutFix.newParams(Screen.dp(46f), Screen.dp(56f), Gravity.RIGHT | Gravity.BOTTOM);
+    this.speedButton = new NoScrollTextView(context);
+    styleText(speedButton);
+    this.speedButton.setTypeface(Fonts.getRobotoMedium());
+    this.speedButton.setText(formatSpeed(1f));
+    this.speedButton.setVisibility(View.GONE);
+    this.speedButton.setLayoutParams(params);
+    Views.setClickable(this.speedButton);
+    addView(speedButton);
+    // endregion
+
     playPauseButton = new PlayPauseButton(context);
     playPauseButton.setTranslationX(-Screen.dp(44f));
     playPauseButton.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(44f), Screen.dp(56f), Gravity.LEFT | Gravity.BOTTOM));
@@ -95,6 +119,7 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
 
   public void addTrim (VideoTimelineView.TimelineDelegate delegate, ThemeDelegate forcedTheme) {
     setShowPlayPause(true, false);
+    setShowSpeedButton(false); // @MadeByLLM("gemini")
 
     FrameLayoutFix.LayoutParams params;
     params = FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(56f), Gravity.BOTTOM);
@@ -157,6 +182,69 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
     playPauseButton.setOnClickListener(onClickListener);
   }
 
+  @MadeByLLM("gemini")
+  public void setOnSpeedClick (@Nullable View.OnClickListener onClickListener) {
+    speedButton.setOnClickListener(onClickListener);
+  }
+
+  @MadeByLLM("gemini")
+  public void setOnSpeedLongClick (@Nullable View.OnLongClickListener onLongClickListener) {
+    speedButton.setOnLongClickListener(onLongClickListener);
+  }
+
+  @MadeByLLM("gemini")
+  public void setShowSpeedButton (boolean show) {
+    boolean effectiveShow = show && timelineView == null;
+    if (this.showSpeedButton != effectiveShow) {
+      this.showSpeedButton = effectiveShow;
+      speedButton.setVisibility(effectiveShow ? View.VISIBLE : View.GONE);
+      int rightAdd = effectiveShow ? Screen.dp(44f) : 0;
+      sliderView.setAddPaddingRight(rightAdd);
+      FrameLayoutFix.LayoutParams params = (FrameLayoutFix.LayoutParams) totalView.getLayoutParams();
+      if (params.rightMargin != rightAdd) {
+        params.rightMargin = rightAdd;
+        totalView.setLayoutParams(params);
+      }
+      invalidate();
+    }
+  }
+
+  @MadeByLLM("gemini")
+  public void setPlaybackSpeed (float speed) {
+    if (speed <= 0f) {
+      speed = 1f;
+    }
+    this.playbackSpeed = speed;
+    speedButton.setText(formatSpeed(speed));
+    invalidate();
+  }
+
+  @MadeByLLM("gemini")
+  public static String formatSpeed (float speed) {
+    if (Math.abs(speed - 0.5f) < 0.01f) {
+      return "0.5x";
+    } else if (Math.abs(speed - 0.75f) < 0.01f) {
+      return "0.75x";
+    } else if (Math.abs(speed - 1f) < 0.01f) {
+      return "1x";
+    } else if (Math.abs(speed - 1.25f) < 0.01f) {
+      return "1.25x";
+    } else if (Math.abs(speed - 1.5f) < 0.01f) {
+      return "1.5x";
+    } else if (Math.abs(speed - 2f) < 0.01f) {
+      return "2x";
+    } else if (Math.abs(speed - 2.5f) < 0.01f) {
+      return "2.5x";
+    }
+    int rounded = Math.round(speed * 100f);
+    if (rounded % 100 == 0) {
+      return (rounded / 100) + "x";
+    } else if (rounded % 10 == 0) {
+      return (rounded / 100) + "." + ((rounded / 10) % 10) + "x";
+    }
+    return (rounded / 100) + "." + (rounded % 100 < 10 ? "0" : "") + (rounded % 100) + "x";
+  }
+
   public void setSliderListener (SliderView.Listener listener) {
     sliderView.setListener(listener);
   }
@@ -168,6 +256,8 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
     }
     nowView.setAlpha(alpha);
     totalView.setAlpha(alpha);
+    speedButton.setAlpha(alpha); // @MadeByLLM("gemini")
+    invalidate(); // @MadeByLLM("gemini")
   }
 
   public float getInnerAlpha () {
@@ -185,6 +275,16 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
   }
 
   private long totalDurationMs;
+
+  @MadeByLLM("gemini")
+  public long getTotalDurationMs () {
+    return totalDurationMs;
+  }
+
+  @MadeByLLM("gemini")
+  public float getSliderThumbCenterX () {
+    return sliderView.getLeft() + sliderView.getThumbCenterX();
+  }
 
   public void resetDuration (long totalDurationMs, long nowDurationMs, boolean canSeek, boolean animated) {
     boolean hasSlider = canSeek && totalDurationMs > 0;
@@ -301,6 +401,23 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
 
   @Override
   protected void onDraw (Canvas c) {
-    c.drawRect(0, getMeasuredHeight() - Screen.dp(56f), getMeasuredWidth(), getMeasuredHeight(), Paints.fillingPaint(Theme.getColor(ColorId.transparentEditor)));
+    int width = getMeasuredWidth();
+    int height = getMeasuredHeight();
+    c.drawRect(0, height - Screen.dp(56f), width, height, Paints.fillingPaint(Theme.getColor(ColorId.transparentEditor)));
+    // region @MadeByLLM("gemini", id = "video-player-controls")
+    if (showSpeedButton && speedButton.getVisibility() == View.VISIBLE) {
+      float alpha = speedButton.getAlpha();
+      if (alpha > 0f) {
+        boolean isCustomSpeed = Math.abs(playbackSpeed - 1f) > 0.01f;
+        int pillColor = isCustomSpeed ? 0x4dffffff : 0x22ffffff;
+        float cx = speedButton.getLeft() + speedButton.getMeasuredWidth() * 0.5f;
+        float cy = height - Screen.dp(28f);
+        float halfW = Screen.dp(19f);
+        float halfH = Screen.dp(11f);
+        speedPillRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        c.drawRoundRect(speedPillRect, Screen.dp(11f), Screen.dp(11f), Paints.fillingPaint(ColorUtils.alphaColor(alpha, pillColor)));
+      }
+    }
+    // endregion
   }
 }

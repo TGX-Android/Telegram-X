@@ -28,6 +28,7 @@ import org.thunderdog.challegram.tool.Screen;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.ColorUtils;
 
 public class SliderView extends View implements FactorAnimator.Target {
@@ -291,6 +292,18 @@ public class SliderView extends View implements FactorAnimator.Target {
   }
 
   private float diffX;
+  @MadeByLLM(value = "gemini", id = "video-player-controls")
+  private boolean allowTapAnywhere;
+
+  @MadeByLLM("gemini")
+  public void setAllowTapAnywhere (boolean allowTapAnywhere) {
+    this.allowTapAnywhere = allowTapAnywhere;
+  }
+
+  @MadeByLLM("gemini")
+  public float getThumbCenterX () {
+    return findCenterX();
+  }
 
   private int addPaddingLeft, addPaddingRight;
 
@@ -333,6 +346,27 @@ public class SliderView extends View implements FactorAnimator.Target {
           setIsUp(true);
           return true;
         }
+
+        // region @MadeByLLM("gemini", id = "video-player-controls")
+        if (allowTapAnywhere && slideEnabled && (changeAnimator == null || !changeAnimator.isAnimating()) && (listener == null || listener.allowSliderChanges(this))) {
+          int left = getTotalPaddingLeft();
+          int right = getMeasuredWidth() - getTotalPaddingRight();
+          int width = right - left;
+          if (width > 0 && x >= left - Screen.dp(12f) && x <= right + Screen.dp(12f) && y >= cy - radius && y <= cy + radius) {
+            diffX = 0f;
+            float factor;
+            if (anchorMode == ANCHOR_MODE_CENTER) {
+              int centerX = left + width / 2;
+              factor = Math.max(-1f, Math.min(1f, (x - centerX) / (float) (width / 2)));
+            } else {
+              factor = Math.max(0f, Math.min(1f, (x - left) / (float) width));
+            }
+            setIsUp(true);
+            changeValue(factor);
+            return true;
+          }
+        }
+        // endregion
 
         return false;
       }
