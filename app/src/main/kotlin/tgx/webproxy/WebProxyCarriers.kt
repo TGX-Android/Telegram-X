@@ -290,23 +290,24 @@ object WebProxyCarriers {
         ?.networkOperator.orEmpty()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       val network = connectivity.activeNetwork ?: return "none"
-      val capabilities = connectivity.getNetworkCapabilities(network)
-      fun has(transport: Int) = capabilities?.hasTransport(transport) == true
-      if (has(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
-        !has(android.net.NetworkCapabilities.TRANSPORT_VPN)
-      ) {
-        return "cellular " + operator()
-      }
+      // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-legacy-compat")
+      // Kotlin adds captured NetworkCapabilities to the signature of a local function.
+      val transport = connectivity.getNetworkCapabilities(network)?.run {
+        when {
+          hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+          hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+            return "cellular " + operator()
+          }
+          hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+          hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+          else -> null
+        }
+      } ?: "other"
+      // endregion
       val properties = connectivity.getLinkProperties(network)
       val gateways = properties?.routes.orEmpty().filter { it.isDefaultRoute }
         .mapNotNull { it.gateway?.hostAddress }.sorted()
       val servers = properties?.dnsServers.orEmpty().mapNotNull { it.hostAddress }.sorted()
-      val transport = when {
-        has(android.net.NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
-        has(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-        has(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
-        else -> "other"
-      }
       return "$transport $gateways $servers"
     }
     @Suppress("DEPRECATION")
