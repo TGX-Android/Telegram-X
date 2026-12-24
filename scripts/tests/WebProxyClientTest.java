@@ -1,3 +1,4 @@
+// region @MadeByLLM("gpt-6.3-astra", id = "webproxy-client-legacy")
 /*
  * From the repository root after :app:compileLegacyDebugKotlin (use ; on Windows):
  * java -cp "<compiled Kotlin classes>:<platform android.jar>" scripts/tests/WebProxyClientTest.java
@@ -14,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
 public final class WebProxyClientTest {
   private static final Map<String, Integer> FIRST_API = Map.ofEntries(
     Map.entry("android.net.NetworkCapabilities", 21),

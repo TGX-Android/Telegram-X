@@ -76,7 +76,7 @@ class WebProxyCarrier(
       webView.clearCache(true)
     }
     configure(webView.settings)
-    // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+    // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-client-legacy")
     webView.webViewClient = when {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 -> ClientApi27()
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> ClientApi26()
@@ -395,7 +395,7 @@ class WebProxyCarrier(
     }
   }
 
-  // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+  // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-client-legacy")
   private open inner class Client : WebViewClient() {
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
@@ -529,11 +529,13 @@ class WebProxyCarrier(
   // endregion
 
   private open class Chrome : WebChromeClient() { // @MadeByLLM("gpt-6.3-astra")
+    // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-legacy-compat")
     override fun onGeolocationPermissionsShowPrompt(
       origin: String?,
       callback: GeolocationPermissions.Callback
     ) =
       callback.invoke(origin, false, false)
+    // endregion
 
     override fun onCreateWindow(
       view: WebView,
