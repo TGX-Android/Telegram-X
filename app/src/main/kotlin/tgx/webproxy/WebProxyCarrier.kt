@@ -395,7 +395,8 @@ class WebProxyCarrier(
     }
   }
 
-  private open inner class Client : WebViewClient() { // @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+  // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+  private open inner class Client : WebViewClient() {
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
       fail(TdApi.WebProxyCarrierErrorLoadFailed("navigation by url"))
@@ -430,14 +431,18 @@ class WebProxyCarrier(
     }
   }
 
-  // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
   @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
   private open inner class ClientApi21 : Client() {
     override fun shouldInterceptRequest(
       view: WebView,
       request: android.webkit.WebResourceRequest
-    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame,
-      request.method, request.requestHeaders)
+    ): WebResourceResponse? =
+      intercept(
+        request.url.toString(),
+        request.isForMainFrame,
+        request.method,
+        request.requestHeaders
+      )
   }
 
   @RequiresApi(Build.VERSION_CODES.M)
@@ -472,9 +477,11 @@ class WebProxyCarrier(
     ): Boolean {
       // Loads by loadUrl don't come here: every navigation of the page and every redirect does
       if (request.isForMainFrame) {
-        fail(TdApi.WebProxyCarrierErrorLoadFailed(
-          if (request.isRedirect) "redirect" else "navigation"
-        ))
+        fail(
+          TdApi.WebProxyCarrierErrorLoadFailed(
+            if (request.isRedirect) "redirect" else "navigation"
+          )
+        )
       }
       return true
     }
@@ -525,7 +532,8 @@ class WebProxyCarrier(
     override fun onGeolocationPermissionsShowPrompt(
       origin: String?,
       callback: GeolocationPermissions.Callback
-    ) = callback.invoke(origin, false, false)
+    ) =
+      callback.invoke(origin, false, false)
 
     override fun onCreateWindow(
       view: WebView,
