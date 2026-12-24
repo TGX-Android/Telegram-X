@@ -1,7 +1,6 @@
 package tgx.webproxy
 
 import android.annotation.SuppressLint
-import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -77,7 +76,16 @@ class WebProxyCarrier(
       webView.clearCache(true)
     }
     configure(webView.settings)
-    webView.webViewClient = Client()
+    // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+    webView.webViewClient = when {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 -> ClientApi27()
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> ClientApi26()
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.N -> ClientApi24()
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> ClientApi23()
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP -> ClientApi21()
+      else -> Client()
+    }
+    // endregion
     // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-legacy-compat")
     webView.webChromeClient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
       ChromeApi21()
@@ -387,33 +395,12 @@ class WebProxyCarrier(
     }
   }
 
-  private inner class Client : WebViewClient() {
-    @TargetApi(Build.VERSION_CODES.N)
-    override fun shouldOverrideUrlLoading(
-      view: WebView,
-      request: android.webkit.WebResourceRequest
-    ): Boolean {
-      // Loads by loadUrl don't come here: every navigation of the page and every redirect does
-      if (request.isForMainFrame) {
-        fail(TdApi.WebProxyCarrierErrorLoadFailed(
-          if (request.isRedirect) "redirect" else "navigation"
-        ))
-      }
-      return true
-    }
-
+  private open inner class Client : WebViewClient() { // @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
       fail(TdApi.WebProxyCarrierErrorLoadFailed("navigation by url"))
       return true
     }
-
-    @TargetApi(Build.VERSION_CODES.LOLLIPOP)
-    override fun shouldInterceptRequest(
-      view: WebView,
-      request: android.webkit.WebResourceRequest
-    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame,
-      request.method, request.requestHeaders)
 
     @Deprecated("Deprecated in Java")
     override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? =
@@ -423,18 +410,6 @@ class WebProxyCarrier(
       pagesStarted++
       if (pagesStarted > 1 || url == null || !address.isCanonical(url)) {
         fail(TdApi.WebProxyCarrierErrorLoadFailed("page"))
-      }
-    }
-
-    @TargetApi(Build.VERSION_CODES.M)
-    override fun onReceivedError(
-      view: WebView,
-      request: android.webkit.WebResourceRequest,
-      error: android.webkit.WebResourceError
-    ) {
-      // By its code only: descriptions of WebView may contain the URL
-      if (request.isForMainFrame) {
-        fail(TdApi.WebProxyCarrierErrorLoadFailed("error " + error.errorCode))
       }
     }
 
@@ -448,7 +423,36 @@ class WebProxyCarrier(
       fail(TdApi.WebProxyCarrierErrorLoadFailed("error $errorCode"))
     }
 
-    @TargetApi(Build.VERSION_CODES.M)
+    @SuppressLint("WebViewClientOnReceivedSslError")
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+      handler.cancel()
+      fail(TdApi.WebProxyCarrierErrorLoadFailed("certificate " + error.primaryError))
+    }
+  }
+
+  // region @MadeByLLM("gpt-5", id = "webproxy-client-legacy")
+  @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+  private open inner class ClientApi21 : Client() {
+    override fun shouldInterceptRequest(
+      view: WebView,
+      request: android.webkit.WebResourceRequest
+    ): WebResourceResponse? = intercept(request.url.toString(), request.isForMainFrame,
+      request.method, request.requestHeaders)
+  }
+
+  @RequiresApi(Build.VERSION_CODES.M)
+  private open inner class ClientApi23 : ClientApi21() {
+    override fun onReceivedError(
+      view: WebView,
+      request: android.webkit.WebResourceRequest,
+      error: android.webkit.WebResourceError
+    ) {
+      // By its code only: descriptions of WebView may contain the URL
+      if (request.isForMainFrame) {
+        fail(TdApi.WebProxyCarrierErrorLoadFailed("error " + error.errorCode))
+      }
+    }
+
     override fun onReceivedHttpError(
       view: WebView,
       request: android.webkit.WebResourceRequest,
@@ -458,14 +462,37 @@ class WebProxyCarrier(
         fail(TdApi.WebProxyCarrierErrorLoadFailed("HTTP " + errorResponse.statusCode))
       }
     }
+  }
 
-    @SuppressLint("WebViewClientOnReceivedSslError")
-    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-      handler.cancel()
-      fail(TdApi.WebProxyCarrierErrorLoadFailed("certificate " + error.primaryError))
+  @RequiresApi(Build.VERSION_CODES.N)
+  private open inner class ClientApi24 : ClientApi23() {
+    override fun shouldOverrideUrlLoading(
+      view: WebView,
+      request: android.webkit.WebResourceRequest
+    ): Boolean {
+      // Loads by loadUrl don't come here: every navigation of the page and every redirect does
+      if (request.isForMainFrame) {
+        fail(TdApi.WebProxyCarrierErrorLoadFailed(
+          if (request.isRedirect) "redirect" else "navigation"
+        ))
+      }
+      return true
     }
+  }
 
-    @TargetApi(Build.VERSION_CODES.O_MR1)
+  @RequiresApi(Build.VERSION_CODES.O)
+  private open inner class ClientApi26 : ClientApi24() {
+    override fun onRenderProcessGone(
+      view: WebView,
+      detail: android.webkit.RenderProcessGoneDetail
+    ): Boolean {
+      fail(TdApi.WebProxyCarrierErrorTerminated())
+      return true
+    }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.O_MR1)
+  private inner class ClientApi27 : ClientApi26() {
     override fun onSafeBrowsingHit(
       view: WebView,
       request: android.webkit.WebResourceRequest,
@@ -475,16 +502,8 @@ class WebProxyCarrier(
       callback.backToSafety(false)
       fail(TdApi.WebProxyCarrierErrorLoadFailed("safe browsing $threatType"))
     }
-
-    @TargetApi(Build.VERSION_CODES.O)
-    override fun onRenderProcessGone(
-      view: WebView,
-      detail: android.webkit.RenderProcessGoneDetail
-    ): Boolean {
-      fail(TdApi.WebProxyCarrierErrorTerminated())
-      return true
-    }
   }
+  // endregion
 
   // region @MadeByLLM("gpt-6.3-astra", id = "webproxy-legacy-compat")
   @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
