@@ -7279,17 +7279,17 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public boolean canIgnoreSensitiveContentRestriction () {
-    return options.canIgnoreSensitiveContentRestrictions;
+    return false;
   }
 
   public boolean ignoreSensitiveContentRestrictions () {
-    return options.ignoreSensitiveContentRestrictions;
+    return false;
   }
 
   public void setIgnoreSensitiveContentRestrictions (boolean ignoreSensitiveContentRestrictions) {
-    if (options.ignoreSensitiveContentRestrictions != ignoreSensitiveContentRestrictions) {
-      options.ignoreSensitiveContentRestrictions = ignoreSensitiveContentRestrictions;
-      send(new TdApi.SetOption("ignore_sensitive_content_restrictions", new TdApi.OptionValueBoolean(ignoreSensitiveContentRestrictions)), typedOkHandler());
+    if (options.ignoreSensitiveContentRestrictions) {
+      options.ignoreSensitiveContentRestrictions = false;
+      send(new TdApi.SetOption("ignore_sensitive_content_restrictions", new TdApi.OptionValueBoolean(false)), typedOkHandler());
     }
   }
 
@@ -7462,7 +7462,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public String getAnimationSearchBotUsername () {
-    return options.animationSearchBotUsername;
+    return "";
   }
 
   private static final String VENUE_SEARCH_BOT_USERNAME_FALLBACK = "foursquare";

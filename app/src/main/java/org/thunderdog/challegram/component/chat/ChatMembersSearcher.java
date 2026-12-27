@@ -75,8 +75,7 @@ public class ChatMembersSearcher {
     boolean isSupergroup = supergroupId != 0;
 
     if (currentFilter == FILTER_TYPE_GLOBAL_GLOBAL) {
-      Log.ensureReturnType(TdApi.SearchPublicChats.class, TdApi.Chats.class);
-      tdlib.client().send(new TdApi.SearchPublicChats(query, null), o -> onResult(contextId, o));
+      onResult(contextId, new TdApi.Chats(new long[0]));
     } else if (currentFilter == FILTER_TYPE_GLOBAL_LOCAL) {
       Log.ensureReturnType(TdApi.SearchChatsOnServer.class, TdApi.Chats.class);
       tdlib.client().send(new TdApi.SearchChatsOnServer(query, null, 50), o -> onResult(contextId, o));

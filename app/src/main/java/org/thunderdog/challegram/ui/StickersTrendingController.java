@@ -291,32 +291,8 @@ public class StickersTrendingController extends ViewController<Void> implements 
       tdlib.send(new TdApi.SearchInstalledStickerSets(stickerType, searchRequest, 200), (foundInstalledStickerSets, error) -> {
         if (handler.isCancelled())
           return;
-        if (error != null || foundInstalledStickerSets.sets.length == 0) {
-          tdlib.client().send(new TdApi.SearchStickerSets(stickerType, searchRequest), handler);
-          return;
-        }
-        tdlib.send(new TdApi.SearchStickerSets(stickerType, searchRequest), (foundStickerSets, error1) -> {
-          if (error1 != null || foundInstalledStickerSets.sets.length == 0) {
-            handler.onResult(foundInstalledStickerSets);
-            return;
-          }
-          List<TdApi.StickerSetInfo> stickerSets = new ArrayList<>();
-          Collections.addAll(stickerSets, foundInstalledStickerSets.sets);
-          LongSet idsSet = new LongSet(foundInstalledStickerSets.sets.length);
-          for (TdApi.StickerSetInfo setInfo : foundInstalledStickerSets.sets) {
-            idsSet.add(setInfo.id);
-          }
-          for (TdApi.StickerSetInfo setInfo : foundStickerSets.sets) {
-            if (!idsSet.has(setInfo.id)) {
-              stickerSets.add(setInfo);
-            }
-          }
-          TdApi.StickerSets mergedStickerSets = new TdApi.StickerSets(
-            foundInstalledStickerSets.totalCount + foundStickerSets.totalCount,
-            stickerSets.toArray(new TdApi.StickerSetInfo[0])
-          );
-          handler.onResult(mergedStickerSets);
-        });
+        // Public sticker/emoji search is disabled; return installed sets only.
+        handler.onResult(error != null ? new TdApi.StickerSets(0, new TdApi.StickerSetInfo[0]) : foundInstalledStickerSets);
       });
     }
   }

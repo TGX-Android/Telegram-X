@@ -295,9 +295,9 @@ data class TdlibOptions(
         showMessageEditDateByDefault = value.boolValue()
 
       "can_ignore_sensitive_content_restrictions" ->
-        canIgnoreSensitiveContentRestrictions = value.boolValue()
+        canIgnoreSensitiveContentRestrictions = false
       "ignore_sensitive_content_restrictions" ->
-        ignoreSensitiveContentRestrictions = value.boolValue()
+        ignoreSensitiveContentRestrictions = false
 
       "can_archive_and_mute_new_chats_from_unknown_users" ->
         canArchiveAndMuteNewChatsFromUnknownUsers = value.boolValue()

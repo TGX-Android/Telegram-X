@@ -2837,15 +2837,12 @@ public class Settings {
   private Boolean needRestrictContent;
 
   public boolean needRestrictContent () {
-    return needRestrictContent != null ? needRestrictContent : (needRestrictContent = pmc.getBoolean(KEY_RESTRICT_CONTENT, true));
+    return true;
   }
 
   public void setRestrictContent (boolean restrict) {
-    needRestrictContent = restrict;
-    if (restrict)
-      pmc.remove(KEY_RESTRICT_CONTENT);
-    else
-      pmc.putBoolean(KEY_RESTRICT_CONTENT, false);
+    needRestrictContent = true;
+    pmc.remove(KEY_RESTRICT_CONTENT);
   }
 
   public boolean needReduceMotion () {
@@ -7710,6 +7707,12 @@ public class Settings {
 
   public int getPlaybackSpeed () {
     if (_playbackSpeed == null) {
+      _playbackSpeed = PlaybackSpeedLayout.normalizeSpeed(pmc.getInt(KEY_PLAYBACK_SPEED, 100));
+    }
+    return _playbackSpeed;
+  }
+}
+aybackSpeed == null) {
       _playbackSpeed = PlaybackSpeedLayout.normalizeSpeed(pmc.getInt(KEY_PLAYBACK_SPEED, 100));
     }
     return _playbackSpeed;

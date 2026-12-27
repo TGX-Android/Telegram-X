@@ -1348,6 +1348,11 @@ public class TGWebPage implements FileProgressComponent.SimpleListener, MediaWra
           return;
         }
 
+        // Instant View is disabled.
+        button.showTooltip(view, R.string.InstantViewUnavailable);
+        if (true) {
+          return;
+        }
         InstantViewController controller = new InstantViewController(parent.controller().context(), parent.tdlib());
         controller.setArguments(new InstantViewController.Args(instantViewSource, instantView, anchor));
         try {

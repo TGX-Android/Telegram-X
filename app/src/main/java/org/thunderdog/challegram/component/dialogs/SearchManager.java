@@ -839,55 +839,10 @@ public class SearchManager {
       return;
     }
 
-    if ((searchFlags & FLAG_NEED_GLOBAL_SEARCH) == 0) {
-      onHeavyPartReached();
-      searchMessages(currentContextId, chatList, query, false);
-      return;
-    }
-
-    final String usernameQuery = StringUtils.isEmpty(query) || query.charAt(0) != '@' ? query : query.substring(1);
-
+    // Global search is permanently disabled.
+    clearGlobalChats();
     onHeavyPartReached();
-
-    final CancellableRunnable runnable = new CancellableRunnable() {
-      @Override
-      public void act () {
-        if (contextId == currentContextId) {
-          clearGlobalChats();
-          clearMessages();
-        }
-      }
-    };
-    runnable.removeOnCancel(UI.getAppHandler());
-
-    if (StringUtils.isEmpty(query)) {
-      clearGlobalChats();
-      clearMessages();
-      onEndReached();
-      return;
-    }
-
-    tdlib.ui().post(runnable);
-
-    tdlib.send(new TdApi.SearchPublicChats(usernameQuery, null), (remoteChats, error) -> {
-      if (contextId == currentContextId) {
-        runnable.cancel();
-        final ArrayList<TGFoundChat> foundChats;
-        if (error != null) {
-          Log.i("SearchPublicChats error, showing no results: %s", TD.toErrorString(error));
-          foundChats = null;
-        } else {
-          long[] chatIds = remoteChats.chatIds;
-          foundChats = new ArrayList<>(chatIds.length);
-          parseResult(tdlib, listener, searchFlags & (~FLAG_ONLY_CONTACTS), foundChats, chatList, chatIds, usernameQuery, true, null);
-        }
-        tdlib.ui().post(() -> {
-          if (contextId == currentContextId) {
-            setGlobalChats(currentContextId, chatList, query, foundChats);
-          }
-        });
-      }
-    });
+    searchMessages(currentContextId, chatList, query, false);
   }
 
   private ArrayList<TGFoundChat> globalChats;

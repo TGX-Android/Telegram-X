@@ -9163,7 +9163,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public void onSearchRequested (EmojiLayout layout, boolean areStickers) {
-    setInputInlineBot(0, "@" + tdlib.getAnimationSearchBotUsername());
+    // GIF search is disabled.
   }
 
   public void onInputTextChange (CharSequence charSequence, boolean byUserAction) {

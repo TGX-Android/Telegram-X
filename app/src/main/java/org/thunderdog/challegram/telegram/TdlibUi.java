@@ -3183,6 +3183,11 @@ public class TdlibUi extends Handler {
         post(runnable[0]);
         return;
       }
+      // Instant View is disabled.
+      if (true) {
+        post(runnable[0]);
+        return;
+      }
       tdlib.fetchInstantView(url, (instantView, instantViewError) -> {
         if (instantViewError != null || tdlib.isBadInstantView(instantView)) {
           post(runnable[0]);
