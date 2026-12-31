@@ -198,9 +198,9 @@ public class PageBlockRichText extends PageBlock {
     int seconds = c.get(Calendar.SECOND);
     if (hour != 0 || minute != 0 || seconds != 0) {
       return Lang.getRelativeTimestamp(ms, TimeUnit.MILLISECONDS, tdlib.currentTimeMillis(), TimeUnit.MILLISECONDS, false, 0);
-    } else if (DateUtils.isToday(ms, TimeUnit.SECONDS)) {
+    } else if (DateUtils.isToday(ms, TimeUnit.MILLISECONDS)) {
       return Lang.getString(R.string.Today);
-    } else if (DateUtils.isYesterday(ms, TimeUnit.SECONDS)) {
+    } else if (DateUtils.isYesterday(ms, TimeUnit.MILLISECONDS)) {
       return Lang.getString(R.string.Yesterday);
     } else {
       return Lang.getDate(ms, TimeUnit.MILLISECONDS);
